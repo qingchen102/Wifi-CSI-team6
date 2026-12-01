@@ -53,6 +53,8 @@ ESP32-C5 STA（CSI 采集固件）── USB 串口 921600 ──► CSI_DATA �
 │   ├── train_eval.py            # libsvm 训练 + 评估
 │   ├── eval_model.py            # 评估任意模型（用于和基线对比）
 │   ├── eval_false_alarm.py      # 静态误报专项评估
+│   ├── eval_folder.py           # 评估任意目录的新数据（现场实测用）
+│   ├── gen_figures.py           # 生成报告用的三张对比图
 │   ├── bench_infer.py           # 推理耗时基准
 │   ├── count_frames.py          # 统计日志帧数与时长
 │   ├── rt_infer.py              # 实时/回放推理（串口）
