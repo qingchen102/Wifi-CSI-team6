@@ -1,0 +1,34 @@
+[
+  {
+    "name": "HGB",
+    "accuracy": 0.8822692307692308,
+    "recall": 0.9923579576918817,
+    "fpr": 0.36804331402669355,
+    "size_mb": 0.799,
+    "train_sec": 3.0,
+    "infer_per_sec": 284387,
+    "confusion": {
+      "tp": 17920,
+      "tn": 5019,
+      "fp": 2923,
+      "fn": 138
+    },
+    "save_path": "D:\\Wifi CSI\\实验工作区\\data\\model\\CSI_presence_hgb_dahua.pkl"
+  },
+  {
+    "name": "MLP 59-64-32",
+    "accuracy": 0.9157692307692308,
+    "recall": 0.9892568390740946,
+    "fpr": 0.25132208511709897,
+    "size_mb": 0.078,
+    "train_sec": 5.4,
+    "infer_per_sec": 2988215,
+    "confusion": {
+      "tp": 17864,
+      "tn": 5946,
+      "fp": 1996,
+      "fn": 194
+    },
+    "save_path": "D:\\Wifi CSI\\实验工作区\\data\\model\\CSI_presence_mlp_dahua.pkl"
+  }
+]

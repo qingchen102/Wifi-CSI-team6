@@ -11,12 +11,16 @@ dist/
 venv/
 env/
 
-# 数据与中间产物
-data/
+# 数据与中间产物（只保留样本与说明，见 data/README.md）
+data/*
+!data/README.md
+!data/台账.csv
+!data/samples/
 logs/
 *.feat
 *.txt
 !requirements.txt
+!data/samples/*.txt.gz
 
 # 编辑器 / 系统
 .vscode/

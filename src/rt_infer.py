@@ -25,10 +25,12 @@ sys.path.insert(0, HERE)
 
 from build_dataset_rt import parse_line, SUBC, WIN  # noqa: E402
 from csi_data_preprocess_class_RTrun import DataPreprocess  # noqa: E402
+from fast_preprocess import FastDataPreprocess  # noqa: E402
 from libsvm.svmutil import svm_load_model, svm_predict  # noqa: E402
 
 ASCII_DIR = r'D:\wifi_csi_work\model'
 DEFAULT_MODEL = r'D:\Wifi CSI\实验工作区\data\model\CSI_presence_final.model'
+USE_FAST = True   # 向量化 Hampel，与课件逐位等价，端到端约 4.5x
 
 
 def load_model(path):
@@ -42,10 +44,11 @@ def load_model(path):
 
 
 class Predictor:
-    def __init__(self, model, vote=75):
+    def __init__(self, model, vote=75, thr=0.0):
         self.model = model
-        self.dp = DataPreprocess(len(SUBC), WIN, WIN)
+        self.dp = (FastDataPreprocess if USE_FAST else DataPreprocess)(len(SUBC), WIN, WIN)
         self.hist = collections.deque(maxlen=max(1, vote))
+        self.thr = thr
         self.n_frame = 0
         self.n_pred = 0
 
@@ -62,15 +65,15 @@ class Predictor:
         x = {i + 1: float(v) for i, v in enumerate(feats)}
         _, _, vals = svm_predict([1], [x], self.model, '-q')
         d = vals[0][0]
-        raw = 1 if d > 0 else -1
+        raw = 1 if d > self.thr else -1
         self.hist.append(raw)
         ratio = sum(1 for v in self.hist if v > 0) / float(len(self.hist))
         smooth = 1 if ratio > 0.5 else -1
         return raw, smooth, ratio, d
 
 
-def run_file(path, model, vote, quiet=False):
-    pr = Predictor(model, vote)
+def run_file(path, model, vote, quiet=False, thr=0.0):
+    pr = Predictor(model, vote, thr)
     t0 = time.time()
     last_print = 0
     stats = collections.Counter()
@@ -94,7 +97,7 @@ def run_file(path, model, vote, quiet=False):
               % (stats[1], 100.0 * stats[1] / total, stats[-1], 100.0 * stats[-1] / total))
 
 
-def run_serial(port, baud, model, vote):
+def run_serial(port, baud, model, vote, thr=0.0):
     import serial
     ser = serial.Serial()
     ser.port = port
@@ -104,7 +107,7 @@ def run_serial(port, baud, model, vote):
     ser.timeout = 1
     ser.open()
     print('已打开 %s @ %d，等待 CSI 数据...' % (port, baud))
-    pr = Predictor(model, vote)
+    pr = Predictor(model, vote, thr)
     try:
         while True:
             line = ser.readline().decode('utf-8', 'ignore')
@@ -132,15 +135,17 @@ def main():
     ap.add_argument('-m', '--model', default=DEFAULT_MODEL)
     ap.add_argument('--from-file', default=None)
     ap.add_argument('--vote', type=int, default=75, help='多数表决窗口数，1 表示关闭')
+    ap.add_argument('--thr', type=float, default=0.0,
+                    help='决策值门限（默认 0；空房间偏正时调到 +1.0 左右）')
     ap.add_argument('--quiet', action='store_true')
     args = ap.parse_args()
 
     model = load_model(args.model)
     print('模型已加载: %s' % args.model)
     if args.from_file:
-        run_file(args.from_file, model, args.vote, args.quiet)
+        run_file(args.from_file, model, args.vote, args.quiet, args.thr)
     else:
-        run_serial(args.port, args.baud, model, args.vote)
+        run_serial(args.port, args.baud, model, args.vote, args.thr)
     return 0
 
 

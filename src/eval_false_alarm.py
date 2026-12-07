@@ -40,7 +40,7 @@ def rows(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--vote', type=int, default=25)
+    ap.add_argument('--vote', type=int, default=75)
     args = ap.parse_args()
 
     model = load()

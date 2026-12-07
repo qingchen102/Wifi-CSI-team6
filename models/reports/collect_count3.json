@@ -1,0 +1,22 @@
+{
+  "name": "人数 3 分类（0人/1人/多人）",
+  "params": {
+    "max_depth": 3,
+    "learning_rate": 0.1,
+    "max_iter": 400,
+    "min_samples_leaf": 20
+  },
+  "lofo_accuracy": 0.66860103626943,
+  "n_samples": 4825,
+  "n_features": 31,
+  "class_counts": {
+    "0人": 1201,
+    "1人": 1207,
+    "多人": 2417
+  },
+  "lofo_per_class_recall": {
+    "0人": 0.47210657785179017,
+    "1人": 0.6387738193869097,
+    "多人": 0.78113363673976
+  }
+}

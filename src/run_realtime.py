@@ -18,7 +18,7 @@ import sys
 
 COURSE_DIR = r'D:\Wifi CSI\wifi感知实践操作\4. 实战效果验证\SVM模型运行脚本'
 ASCII_DIR = r'D:\wifi_csi_work\model'
-DEFAULT_MODEL = r'D:\Wifi CSI\实验工作区\data\model\CSI_presence_v1.model'
+DEFAULT_MODEL = r'D:\Wifi CSI\实验工作区\data\model\CSI_presence_final.model'
 
 
 def pick_port():

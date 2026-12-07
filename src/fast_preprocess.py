@@ -9,7 +9,6 @@
 import numpy as np
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.environ.get('CSI_RT_DIR', r'D:\Wifi CSI\wifi感知实践操作\4. 实战效果验证\SVM模型运行脚本'))
 from csi_data_preprocess_class_RTrun import DataPreprocess
 
 

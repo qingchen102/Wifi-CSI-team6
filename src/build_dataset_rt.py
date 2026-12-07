@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r"""
+"""
 按【实时推理脚本】的特征定义，从采集日志生成 SVM 数据集（libsvm 稀疏格式）。
 
 与课件 3. 特征提取和模型训练 里的 process_all_logs__24G_len228.py 的差别（重要）：
@@ -20,7 +20,7 @@ import time
 
 import numpy as np
 
-RT_DIR = os.environ.get('CSI_RT_DIR', r'D:\Wifi CSI\wifi感知实践操作\4. 实战效果验证\SVM模型运行脚本')
+RT_DIR = r'D:\Wifi CSI\wifi感知实践操作\4. 实战效果验证\SVM模型运行脚本'
 sys.path.insert(0, RT_DIR)
 from csi_data_preprocess_class_RTrun import DataPreprocess  # noqa: E402
 
