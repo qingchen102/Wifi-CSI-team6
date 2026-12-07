@@ -62,8 +62,13 @@ ESP32-C5 STA（CSI 采集固件）── USB 串口 921600 ──► CSI_DATA �
 │   ├── count_frames.py          # 统计日志帧数与时长
 │   ├── rt_infer.py              # 实时/回放推理（串口）
 │   └── run_realtime.py          # 一键启动课件图形界面
-└── model/
-    └── CSI_presence_final.model # 训练好的模型（C=10, γ=1, RBF）
+├── models/                      # 模型目录（详见 models/README.md）
+│   ├── CSI_presence_final.model # 主线模型（C=10, γ=1, RBF, 97.54%）
+│   ├── CSI_presence_local_hgb.pkl # 本房间模型（98.29%，演示用）
+│   └── reports/                 # 全部评估结果 JSON
+├── data/samples/                # 自采数据每类 60 秒样本
+├── docs/                        # 设计文档 / 测试报告 / 指南
+└── STATUS.md                    # 项目现状（先读这个）
 ```
 
 ---
@@ -146,19 +151,19 @@ python src/train_eval.py \
 
 ```bash
 # 串口实时
-python src/rt_infer.py --port COM5 --model ".\model\CSI_presence_final.model" --vote 75
+python src/rt_infer.py --port COM5 --model ".\models\CSI_presence_final.model" --vote 75
 
 # 回放已有日志（验证链路）
-python src/rt_infer.py --from-file ".\data\test_log.txt" --model ".\model\CSI_presence_final.model"
+python src/rt_infer.py --from-file ".\data\test_log.txt" --model ".\models\CSI_presence_final.model"
 
 # 一键启动图形界面
-python src/run_realtime.py --port COM5 --model ".\model\CSI_presence_final.model"
+python src/run_realtime.py --port COM5 --model ".\models\CSI_presence_final.model"
 ```
 
 ### 6. 误报专项评估
 
 ```bash
-python src/eval_false_alarm.py --feat-dir ".\data\feat" --model ".\model\CSI_presence_final.model"
+python src/eval_false_alarm.py --feat-dir ".\data\feat" --model ".\models\CSI_presence_final.model"
 ```
 
 ---
@@ -205,4 +210,4 @@ python src/eval_false_alarm.py --feat-dir ".\data\feat" --model ".\model\CSI_pre
 
 ## 数据说明
 
-原始数据集约 2.15 GB（59 个日志、232 万帧、12.9 小时），未纳入版本库。模型文件（7 MB）已包含在 `model/` 下，可直接用于推理。
+原始数据集约 2.15 GB（59 个日志、232 万帧、12.9 小时），未纳入版本库。模型文件已包含在 `models/` 下，可直接用于推理（说明见 `models/README.md`）。
