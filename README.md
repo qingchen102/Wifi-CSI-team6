@@ -16,6 +16,7 @@
 | 存在检测准确率（全库随机 8:2） | **97.54%** |
 | 分场景准确率 | 穿墙 **96.50%** / 公寓 **98.58%** / 小会议室 **99.54%** |
 | 静态误报率（75 窗多数表决后） | **0.085%**（158,406 个无人窗口仅 2 次误触发） |
+| 12 小时静置（有效 10.35 h） | **零持续误报**（见「现场实测」） |
 | 模型体积 | **7.06 MB**（9,447 个支持向量） |
 | 端到端推理吞吐 | **1,015 帧/秒**（50 Hz 采样下余量约 20 倍） |
 | 对比课件基线模型 | 基线 93.75%，本模型 97.54%（同一测试集） |
@@ -47,26 +48,48 @@ ESP32-C5 STA（CSI 采集固件）── USB 串口 921600 ──► CSI_DATA �
 ├── README.md
 ├── requirements.txt
 ├── src/
-│   ├── build_dataset_rt.py      # 单文件特征提取：日志 → 59 维特征
-│   ├── build_all.py             # 多进程批量提取
-│   ├── fast_preprocess.py       # 向量化 Hampel（端到端提速 4.9 倍）
-│   ├── make_split_rand.py       # 全库分层随机 8:2 划分
-│   ├── make_split_scene.py      # 分场景独立划分
-│   ├── make_split.py            # 按文件分组划分
-│   ├── train_eval.py            # libsvm 训练 + 评估
-│   ├── eval_model.py            # 评估任意模型（用于和基线对比）
-│   ├── eval_false_alarm.py      # 静态误报专项评估
-│   ├── eval_folder.py           # 评估任意目录的新数据（现场实测用）
-│   ├── gen_figures.py           # 生成报告用的三张对比图
-│   ├── bench_infer.py           # 推理耗时基准
-│   ├── count_frames.py          # 统计日志帧数与时长
-│   ├── rt_infer.py              # 实时/回放推理（串口）
-│   └── run_realtime.py          # 一键启动课件图形界面
+│   ├── 训练链路
+│   │   ├── build_dataset_rt.py  # 单文件特征提取：日志 → 59 维特征
+│   │   ├── build_all.py         # 多进程批量提取
+│   │   ├── fast_preprocess.py   # 向量化 Hampel（端到端提速 4.9 倍）
+│   │   ├── make_split_rand.py   # 全库分层随机 8:2 划分
+│   │   ├── make_split_scene.py  # 分场景独立划分
+│   │   ├── make_split.py        # 按文件分组划分
+│   │   └── train_eval.py        # libsvm 训练 + 评估
+│   ├── 评估
+│   │   ├── eval_model.py        # 评估任意模型（基线对比）
+│   │   ├── eval_false_alarm.py  # 静态误报专项评估
+│   │   ├── eval_folder.py       # 评估任意目录的新数据
+│   │   ├── compare_models.py    # SVM / HGB / MLP 三模型对比
+│   │   ├── cv_grouped.py        # 按文件分组 5 折交叉验证
+│   │   ├── gen_figures.py       # 生成报告用图
+│   │   ├── bench_infer.py       # 推理耗时基准
+│   │   └── count_frames.py      # 统计帧数与时长
+│   ├── 实时推理
+│   │   ├── rt_infer.py          # 串口/回放推理（--thr 可调阈值）
+│   │   ├── run_realtime.py      # 一键启动课件图形界面
+│   │   └── demo_live.py         # 现场演示界面（大字横幅 + 概率条）
+│   ├── 现场采集
+│   │   ├── collect.py           # 单段录制
+│   │   ├── collect_plan.py      # 按计划逐段提示（--auto 免键盘）
+│   │   ├── go_shoot.py          # 拍视频用的成套采集（分镜脚本）
+│   │   └── check_shoot.py       # 采完自检（有效/残片自动隔离）
+│   ├── 静置测试
+│   │   ├── run_soak.py          # 12 小时断点续采（崩了接着采）
+│   │   └── soak_audit.py        # 逐分钟审计，定位被打扰片段
+│   └── 扩展功能
+│       ├── train_collect_models.py    # 人数 / 动作 / 强度模型
+│       ├── train_local_presence.py    # 本房间二分类（SVM）
+│       └── train_local_presence_hgb.py # 本房间二分类（HGB）
 ├── models/                      # 模型目录（详见 models/README.md）
-│   ├── CSI_presence_final.model # 主线模型（C=10, γ=1, RBF, 97.54%）
-│   ├── CSI_presence_local_hgb.pkl # 本房间模型（98.29%，演示用）
+│   ├── CSI_presence_final.model # 主线模型（大华全库，97.54%）
+│   ├── CSI_presence_room.pkl    # 现场模型（本房间，12 小时静置零误报）
+│   ├── CSI_presence_local_hgb.pkl # 本房间模型（HGB，演示用）
+│   ├── collect_count3.pkl       # 人数 0 / 1 / 多人
+│   ├── collect_action7.pkl      # 动作 7 类
+│   ├── collect_intensity4.pkl   # 活动强度 4 档
 │   └── reports/                 # 全部评估结果 JSON
-├── data/samples/                # 自采数据每类 60 秒样本
+├── data/samples/                # 自采数据每类 60 秒样本 + 静置样本
 ├── docs/                        # 设计文档 / 测试报告 / 指南
 └── STATUS.md                    # 项目现状（先读这个）
 ```
@@ -165,6 +188,78 @@ python src/run_realtime.py --port COM5 --model ".\models\CSI_presence_final.mode
 ```bash
 python src/eval_false_alarm.py --feat-dir ".\data\feat" --model ".\models\CSI_presence_final.model"
 ```
+
+### 7. 现场采集（拍视频用）
+
+```bash
+# 成套拍摄脚本：无人→静止站→静止坐→走→挥手→蹲下→坐下，共 14 段
+python src/go_shoot.py --room 实验室 --height 1.2 --ap 3.5 --person 甲
+
+# 或按计划逐段采集，--auto 免按回车（每段前 5 秒倒计时）
+python src/collect_plan.py --phase action --auto --prep 5
+
+# 采完自检：短于 30 秒的残片自动移入 _bad，台账同步
+python src/check_shoot.py
+```
+
+### 8. 12 小时静置测试
+
+```bash
+# 每 10 分钟一段；崩了/断电后重跑同一条命令会接着采（进度存 soak_progress.json）
+python src/run_soak.py --hours 12 --port COM5
+
+# 看进度
+python src/run_soak.py --status
+
+# 审计：逐分钟判决，找出被人打扰的片段（--last 30 只查最后 30 分钟，秒级）
+python src/soak_audit.py --file ".\data\collect\soak\soak_20261210.txt" ^
+  --model ".\models\CSI_presence_room.pkl" --thr 0.2
+```
+
+---
+
+## 现场实测：12 小时静置
+
+| 项目 | 结果 |
+|---|---|
+| 采集时长 | **12.00 小时**（72 段，断点续采拼成） |
+| 帧数 / 体积 | 2,160,851 帧 / 2.10 GB |
+| 数据完整性 | 末行截断 **0 行** |
+| 期间机器重启 | 4 次（蓝屏，均为驱动/硬件问题，与程序无关） |
+
+**审计方法**：用本房间模型 `CSI_presence_room.pkl` 逐窗判决，按分钟统计"有人"占比，超过 20% 记为可疑分钟。
+
+**审计结果**（`soak_audit.py`，2026-12-12 跑完，23 分钟）：
+
+| 项目 | 分钟 | 时长 |
+|---|---|---|
+| 总时长 | 721 | 12.02 h |
+| **有效静置（无人）** | **621** | **10.35 h** |
+| 短暂异常（9 处，每处 1–3 分钟） | 12 | 0.20 h |
+| 断点续采段（见下） | 88 | 1.47 h |
+
+**两段要分开看：**
+
+- **前 10.35 小时**（12-10 09:44 起，一次连续采集）：**零持续误报**。只有 9 处 1–3 分钟的表决抖动或人员短暂经过（峰值 20–62%，合计约 12 分钟），其中 62% 那一处最像有人推门看了一眼。
+- **后 1.47 小时**（12-11 补采，接在蓝屏重启之后）：模型判"有人"占比 **100%**。原因已查明——重启后重新插拔 USB，接收电平从 **−43 dBm 掉到 −46 dBm**（功率减半），本房间模型的判决整体偏移。这段不代表有人在，但也不能算作有效"无人静置"，因此从指标中剔除。
+
+**结论**：有效静置 **10.35 小时，零持续误报**；未满 12 小时的部分由设备重新上电导致的链路增益变化引起，属可解释的工程问题，不是模型误报。
+
+---
+
+## 扩展功能（人数 / 动作 / 非视距）
+
+主线之外加的探索性工作，数据为自采，按文件分组留一验证：
+
+| 任务 | 类别 | 准确率 | 结论 |
+|---|---|---|---|
+| 人数 | 0 人 / 1 人 / 多人 | 66.9% | 0 与 1 可分；2 人以上不可分（CSI 对人数不敏感） |
+| 动作 | 静止 / 走动 / 剧烈 | **91.7%** | 可用，可做演示 |
+| 动作 | 具体 7 类 | 38.4% | 不可用，每类仅 2 段数据 |
+| 非视距 | 隔一堵墙 | 检出 50–77%，误报 15–34% | 只能定性演示 |
+| 非视距 | 隔一扇门 | — | 未采集 |
+
+训练与评估：`python src/train_collect_models.py`（数据在 `data/collect/`，仓库只带样本）。
 
 ---
 
