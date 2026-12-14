@@ -365,7 +365,7 @@ def _ascii_copy(path):
 
 # ---------------------------------------------------------------- 检测器
 class LiveDetector:
-    def __init__(self, presence, intensity=None, count=None, vote=75, label_vote=21,
+    def __init__(self, presence, intensity=None, vote=75, label_vote=21,
                  rssi_jump=8.0, hold_sec=3.5):
         from build_dataset_rt import parse_line, SUBC, WIN
         self.parse_line = parse_line
@@ -373,10 +373,8 @@ class LiveDetector:
         self.presence = presence
         self.dp = None if presence.kind == 'adaptive' else self._make_dp(len(SUBC), WIN)
         self.intensity = intensity
-        self.count = count
         self.votes = collections.deque(maxlen=max(1, vote))
         self.int_votes = collections.deque(maxlen=max(1, label_vote))
-        self.cnt_votes = collections.deque(maxlen=max(1, label_vote))
         self.raw_buf = collections.deque(maxlen=WIN)
         self.rssi_hist = collections.deque(maxlen=25)
         self.rssi_jump = rssi_jump
@@ -403,7 +401,6 @@ class LiveDetector:
         self.presence.reset(delay_sec=delay_sec)
         self.votes.clear()
         self.int_votes.clear()
-        self.cnt_votes.clear()
         self.state = None
         self._step_cnt = 6
         return True
@@ -470,23 +467,17 @@ class LiveDetector:
         else:
             ratio = 0.0
 
-        inten = cnt = ''
-        if (self.intensity or self.count) and len(self.raw_buf) == self.WIN and not held:
+        inten = ''
+        if self.intensity and len(self.raw_buf) == self.WIN and not held:
             f31 = build_feats31(np.asarray(self.raw_buf))
             if f31 is not None:
-                if self.intensity:
-                    self.int_votes.append(self.intensity.predict(f31))
-                if self.count:
-                    self.cnt_votes.append(self.count.predict(f31))
-        if self.state == 1:
-            if self.int_votes:
-                inten = collections.Counter(self.int_votes).most_common(1)[0][0]
-            if self.cnt_votes:
-                cnt = collections.Counter(self.cnt_votes).most_common(1)[0][0]
+                self.int_votes.append(self.intensity.predict(f31))
+        if self.state == 1 and self.int_votes:
+            inten = collections.Counter(self.int_votes).most_common(1)[0][0]
 
         return dict(phase='ready', frame=self.n_frame, window=self.n_win, rssi=rssi,
                     score=score, raw=1 if is_on else -1, state=self.state, ratio=ratio,
-                    held=held, intensity=inten, count=cnt, detail=detail)
+                    held=held, intensity=inten, detail=detail)
 
 
 # ---------------------------------------------------------------- 数据源
@@ -524,7 +515,7 @@ def iter_file(path, speed, stop):
 
 # ---------------------------------------------------------------- 运行
 CSV_FIELDS = ['time', 'elapsed_s', 'frame', 'window', 'rssi', 'score', 'raw', 'state',
-              'vote_ratio', 'held', 'intensity', 'count']
+              'vote_ratio', 'held', 'intensity']
 
 
 def worker(args, det, out_q, stop, recalib_ev=None):
@@ -571,7 +562,7 @@ def worker(args, det, out_q, stop, recalib_ev=None):
             if w:
                 w.writerow([r['time'], r['elapsed_s'], r['frame'], r['window'], r['rssi'],
                             '%.4f' % r['score'], r['raw'], r['state'], '%.3f' % r['ratio'],
-                            int(r['held']), r['intensity'], r['count']])
+                            int(r['held']), r['intensity']])
                 if r['window'] % 50 == 0:
                     fcsv.flush()
             if r['state'] != last_state and r['state'] is not None:
@@ -583,13 +574,12 @@ def worker(args, det, out_q, stop, recalib_ev=None):
             elif not args.quiet and r['window'] % args.print_every == 0:
                 d = r.get('detail')
                 d_str = (' (动%.1f 振%.1f 移%.1f)' % (d['z_rms'], d['z_cv'], d['z_dst'])) if d else ''
-                print('%s  窗口%6d  %s=%+.3f%s  单窗=%s  表决=%s（有人票 %3.0f%%）%s%s%s'
+                print('%s  窗口%6d  %s=%+.3f%s  单窗=%s  表决=%s（有人票 %3.0f%%）%s%s'
                       % (r['time'], r['window'], det.presence.score_name, r['score'], d_str,
                          '有人' if r['raw'] > 0 else '无人',
                          '有人' if r['state'] == 1 else '无人', 100 * r['ratio'],
                          '  [信号受扰-保持]' if r['held'] else '',
-                         ('  强度=' + r['intensity']) if r['intensity'] else '',
-                         ('  人数=' + r['count']) if r.get('count') else ''), flush=True)
+                         ('  强度=' + r['intensity']) if r['intensity'] else ''), flush=True)
             if out_q is not None:
                 out_q.put(r)
     except KeyboardInterrupt:
@@ -736,8 +726,6 @@ def run_gui(args, det, title):
                 parts = ['有人票 %.0f%%' % (100 * r['ratio'])]
                 if r['intensity']:
                     parts.append('运动强度：' + r['intensity'])
-                if r.get('count'):
-                    parts.append('人数：' + r['count'])
                 if r['held']:
                     parts.append('检测到 RSSI 突变，暂停判决')
                 sub.config(text='    '.join(parts))
@@ -792,9 +780,7 @@ def main():
                     help='adaptive 模式开始校准前的等待秒数（实时默认 10 s，回放默认 0 s）')
     ap.add_argument('--intensity', default=os.path.join(REPO, 'models', 'collect_intensity4.pkl'),
                     help='运动强度模型，传 none 关闭')
-    ap.add_argument('--count', default='none',
-                    help='人数模型（0人/1人/多人），默认关闭；例：models/collect_count3.pkl')
-    ap.add_argument('--label-vote', type=int, default=21, help='强度/人数的表决窗口数')
+    ap.add_argument('--label-vote', type=int, default=21, help='运动强度的表决窗口数')
     ap.add_argument('--rssi-jump', type=float, default=8.0,
                     help='RSSI 相对近期中位数突变超过该值（dB）则暂停判决，0=关闭')
     ap.add_argument('--hold', type=float, default=3.5, help='RSSI 突变后暂停判决的秒数')
@@ -831,9 +817,6 @@ def main():
     inten = None
     if args.intensity and args.intensity.lower() != 'none' and os.path.exists(args.intensity):
         inten = LabelModel(args.intensity, drop=('无',))
-    cnt = None
-    if args.count and args.count.lower() != 'none':
-        cnt = LabelModel(args.count)
     if is_adaptive:
         print('存在模型: %s（%s，触发 %.2f / 保持 %.2f）'
               % (presence.name, presence.kind, presence.thr, presence.thr_hold))
@@ -841,13 +824,12 @@ def main():
               % (args.calib_delay, args.calib_sec))
     else:
         print('存在模型: %s（%s，门限 %s）' % (presence.name, presence.kind, presence.thr))
-    print('运动强度: %s    人数: %s' % (os.path.basename(args.intensity) if inten else '关闭',
-                                      os.path.basename(args.count) if cnt else '关闭'))
+    print('运动强度: %s' % (os.path.basename(args.intensity) if inten else '关闭'))
     print('表决 %d 窗（每 7 帧出一窗，约 %.1f 秒）  RSSI 突变 %s' %
           (args.vote, args.vote * 7 / FS,
            ('>%g dB 暂停 %.1f s' % (args.rssi_jump, args.hold)) if args.rssi_jump > 0 else '关闭'))
 
-    det = LiveDetector(presence, inten, cnt, vote=args.vote, label_vote=args.label_vote,
+    det = LiveDetector(presence, inten, vote=args.vote, label_vote=args.label_vote,
                        rssi_jump=args.rssi_jump, hold_sec=args.hold)
 
     if args.no_gui:

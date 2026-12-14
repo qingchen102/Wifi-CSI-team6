@@ -5,7 +5,6 @@
     python collect_plan.py --phase action     # 存在基线 + 动作（约 14 分钟）
     python collect_plan.py --phase bug        # 手捂松开复现（约 3 分钟）
     python collect_plan.py --phase nlos       # 隔墙/隔门（约 12 分钟）
-    python collect_plan.py --phase count      # 人数标定（约 12 分钟）
     python collect_plan.py --phase noise      # 嘈杂环境干扰（约 8 分钟）
     python collect_plan.py --phase person2    # 第二个人（约 4 分钟）
     python collect_plan.py --phase action --list    # 只看计划不采
@@ -69,16 +68,6 @@ PLANS = {
          '摆位不变，人站在门内（板子那侧）约 1 米处。'),
         ('nlos\\隔门_有人', 90, '隔门 · 有人 ②', '同上，再录 90 秒。'),
     ],
-    'count': [
-        ('count\\0人', 90, '0 人 ①', '所有人退出，关门。'),
-        ('count\\0人', 90, '0 人 ②', '同上。'),
-        ('count\\1人', 90, '1 人 ①', '1 人站在中点，其他人退到房间外。'),
-        ('count\\1人', 90, '1 人 ②', '同上。'),
-        ('count\\2人', 90, '2 人 ①', '2 人分站中点左右两侧，间距约 1 米。'),
-        ('count\\2人', 90, '2 人 ②', '同上。'),
-        ('count\\3人', 90, '3 人 ①', '3 人沿连线方向站成一排，间距约 0.8 米。'),
-        ('count\\3人', 90, '3 人 ②', '同上。'),
-    ],
     'noise': [
         ('noise\\绿植摆动', 120, '绿植摆动（无人）',
          '把一盆绿植放在连线附近，用风扇或手让枝叶持续摆动；人不进房间。'),
@@ -119,7 +108,6 @@ TITLES = {
     'action': '存在基线 + 动作（无人 / 静止站 / 静止坐 / 走 / 挥手 / 蹲下 / 坐下）',
     'bug': '手捂板子松开复现',
     'nlos': '非视距（隔墙 / 隔门）',
-    'count': '人数标定（0/1/2/3 人）',
     'noise': '嘈杂环境干扰（绿植 / 风扇 / 门口路过）',
     'person2': '第二个人（泛化验证）',
     'shoot': '拍摄房间补录（空房间 / 走动 / 1-2-3 米 / 静坐 / 进出过程）',

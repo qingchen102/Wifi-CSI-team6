@@ -11,7 +11,6 @@
 > ```
 > - **默认模式（`adaptive`）**：开机先 10 s 清场倒计时，再 10 s 空场基线校准，采用**逐帧 L2 归一化 + 迟滞双门限（触发 3.5 / 保持 1.575）+ 手捂 RSSI 突变冻结（>8 dB 暂停 3.5 s）**，并同步显示 **3 档运动强度**（`collect_intensity4.pkl`）；界面按 **`C`** 键可随时重新校准空场。
 > - **切换离线模型对照**：加 `-m models/CSI_presence_room.pkl`、`-m models/CSI_presence_mlp_dahua.pkl` 或 `-m models/CSI_presence_final.model`。
-> - **人数粗估（可选）**：加 `--count models/collect_count3.pkl`（0 人 / 1 人 / 多人）。
 > - **先读 [`STATUS.md`](STATUS.md)** —— 仓库各口径数字、已知问题与模型说明见该文件。
 
 > 下面的「效果速览」是**课件口径（随机 8:2 划分）**；按文件分组的严格口径只有 80.21%，两者差异与原因见 STATUS.md §2。
@@ -87,14 +86,13 @@ ESP32-C5 STA（CSI 采集固件）── USB 串口 921600 ──► CSI_DATA �
 │   │   ├── run_soak.py          # 12 小时断点续采（崩了接着采）
 │   │   └── soak_audit.py        # 逐分钟审计，定位被打扰片段
 │   └── 扩展功能
-│       ├── train_collect_models.py    # 人数 / 动作 / 强度模型
+│       ├── train_collect_models.py    # 动作 / 强度模型
 │       ├── train_local_presence.py    # 本房间二分类（SVM）
 │       └── train_local_presence_hgb.py # 本房间二分类（HGB）
 ├── models/                      # 模型目录（详见 models/README.md）
 │   ├── CSI_presence_final.model # 主线模型（大华全库，97.54%）
 │   ├── CSI_presence_room.pkl    # 现场模型（本房间，12 小时静置零误报）
 │   ├── CSI_presence_local_hgb.pkl # 本房间模型（HGB，演示用）
-│   ├── collect_count3.pkl       # 人数 0 / 1 / 多人
 │   ├── collect_action7.pkl      # 动作 7 类
 │   ├── collect_intensity4.pkl   # 活动强度 4 档
 │   └── reports/                 # 全部评估结果 JSON
@@ -257,13 +255,12 @@ python src/soak_audit.py --file ".\data\collect\soak\soak_20261210.txt" ^
 
 ---
 
-## 扩展功能（人数 / 动作 / 非视距）
+## 扩展功能（动作 / 非视距）
 
 主线之外加的探索性工作，数据为自采，按文件分组留一验证：
 
 | 任务 | 类别 | 准确率 | 结论 |
 |---|---|---|---|
-| 人数 | 0 人 / 1 人 / 多人 | 66.9% | 0 与 1 可分；2 人以上不可分（CSI 对人数不敏感） |
 | 动作 | 静止 / 走动 / 剧烈 | **91.7%** | 可用，可做演示 |
 | 动作 | 具体 7 类 | 38.4% | 不可用，每类仅 2 段数据 |
 | 非视距 | 隔一堵墙 | 检出 50–77%，误报 15–34% | 只能定性演示 |

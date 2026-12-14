@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""用现有自采数据全量训练「人数 3 分类」与「动作 7 分类 / 强度 3 档」模型。
+"""用现有自采数据全量训练「动作 7 分类 / 强度 3 档」模型。
 
 - 特征：窗口级统计 + 频谱 + 时序包络（见 build_feats）
 - 验证：按文件分组（GroupKFold / 留一文件），避免重叠窗口泄漏
 - 调参：小网格搜索，按分组 CV 准确率选最优
-- 产物：data/model/collect_count3.pkl / collect_action7.pkl / collect_intensity3.pkl + *.json 元数据
+- 产物：data/model/collect_action7.pkl / collect_intensity3.pkl + *.json 元数据
 """
 import argparse
 import glob
@@ -107,24 +107,6 @@ def load_action():
     return np.asarray(rows), np.asarray(labels), np.asarray(files)
 
 
-def load_count():
-    rows, labels, files = [], [], []
-    for d in sorted(glob.glob(os.path.join(ROOT, "data", "collect", "count", "*"))):
-        n_people = int(os.path.basename(d).replace("人", ""))
-        cls = "0人" if n_people == 0 else ("1人" if n_people == 1 else "多人")
-        for p in sorted(glob.glob(os.path.join(d, "*.txt"))):
-            n = 0
-            for _i, _f, w in iter_windows(p):
-                v = build_feats(w)
-                if v is not None:
-                    rows.append(v)
-                    labels.append(cls)
-                    files.append(os.path.basename(p))
-                    n += 1
-            print("  %-4s %-30s %4d" % (cls, os.path.basename(p), n))
-    return np.asarray(rows), np.asarray(labels), np.asarray(files)
-
-
 def grid_search(X, y, groups, n_splits=4):
     grid = []
     for depth in (3, 4, 6):
@@ -197,16 +179,11 @@ def run(name, X, y, files, out_name, save=True):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="all", choices=["all", "count", "action", "intensity"])
+    ap.add_argument("--only", default="all", choices=["all", "action", "intensity"])
     args = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
 
     results = {}
-    if args.only in ("all", "count"):
-        print("\n--- 人数数据 ---")
-        X, y, f = load_count()
-        results["count3"] = run("人数 3 分类（0人/1人/多人）", X, y, f, "collect_count3")
-
     if args.only in ("all", "action", "intensity"):
         print("\n--- 动作数据 ---")
         X, y, f = load_action()
