@@ -1,0 +1,441 @@
+\documentclass[11pt,a4paper]{ctexart}
+\setCJKmainfont{Noto Serif CJK SC}
+\setCJKsansfont{Noto Sans CJK SC}
+
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage[section]{placeins}
+\graphicspath{{./}{prtscreen/}{figures/}}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\definecolor{zjublue}{HTML}{003F88}
+\usepackage[colorlinks=true,linkcolor=zjublue,urlcolor=zjublue]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.35em}
+\setlist[itemize]{leftmargin=2.0em,itemsep=0.2em,topsep=0.25em}
+\setlist[enumerate]{leftmargin=2.0em,itemsep=0.2em,topsep=0.25em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small 《香农综合训练 II》无线技术前沿与应用实践项目}
+\fancyhead[R]{\small WiFi CSI 人员存在感知系统 · 设计文档}
+\fancyfoot[C]{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{zjublue}\leaders\hrule height \headrulewidth\hfill}}
+
+\begin{document}
+
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+\noindent\textcolor{zjublue}{\rule{\textwidth}{2.2pt}}\par
+\nointerlineskip\vspace{0.25em}
+\noindent\textcolor{zjublue}{\rule{\textwidth}{0.6pt}}\par
+
+\vspace*{1.6cm}
+\IfFileExists{ZJU.jpg}{\includegraphics[width=0.42\textwidth]{ZJU.jpg}}{%
+  \fbox{\parbox[c][2.2cm]{6.8cm}{\centering\small\color{black!55} 浙江大学校徽占位区\par\vspace{0.3em}上传 \texttt{ZJU.jpg} 至同目录即可自动显示}}%
+}\par
+
+\vspace{1.8cm}
+{\Large\color{zjublue}\textbf{《香农综合训练 II》}}\par
+\vspace{0.55em}
+{\LARGE\textbf{无线技术前沿与应用实践项目}}\par
+
+\vspace{0.9cm}
+\textcolor{zjublue}{\rule{0.46\textwidth}{1.5pt}}\par
+\vspace{0.9cm}
+
+{\Large\textbf{基于 WiFi CSI 的人员存在感知系统}}\par
+\vspace{0.55em}
+{\large\color{black!75} 系统设计与工程优化文档}\par
+
+\vfill
+
+\renewcommand{\arraystretch}{1.55}
+{\large
+\begin{tabular}{rl}
+\textbf{项目组别：} & 第 6 组 \\
+\textbf{小组成员：} & 麻轩诚 \quad 武旻阳 \quad 黄晨 \\
+\textbf{提交日期：} & 2026 年 12 月 \\
+\end{tabular}
+}
+\renewcommand{\arraystretch}{1.0}
+
+\vspace{1.4cm}
+\noindent\textcolor{zjublue}{\rule{\textwidth}{1.2pt}}
+\end{titlepage}
+
+\pagenumbering{roman}
+\begin{abstract}
+本项目使用一台普通 2.4\,GHz 商用路由器和一块 ESP32-C5 开发板，搭建了一套非接触式 WiFi 信道状态信息（CSI）人员存在感知系统。系统开发经历了从初版（v1）到终版（v2）两个阶段。
+
+第一阶段（初版 v1）以课程提供的大华数据集为基础，重点复现并修正原有流程中的四个实际问题：统一训练与推理两侧的 59 维特征口径、用矩阵运算重写 Hampel 脉冲去噪使处理速度提升 4.9 倍（达每秒 1,015 帧）、引入 75 窗口多数表决将静态误报率压低至 0.085\%、修复底层库无法读取中文路径的问题。在随机划分测试集上，重训后的支持向量机模型准确率达到 97.54\%。
+
+第二阶段（终版 v2）针对实际房间部署中暴露的新问题进行了重构。我们在模型压缩对比中验证了仅占 0.08\,MB 的超轻量多层感知机（MLP）方案；但在 12 小时现场静置和换位实测中发现，固定离线模型一旦遇到设备挪动或断电重启引起的电平变化，就会产生误判，且难以持续检出静坐不动的人体。为此，终版改用逐帧 L2 归一化消除增益跳变，设计了开机空场自动校准和迟滞双门限判决机制，并加入手捂遮挡检测保护、三档运动强度识别和独立交互界面，使系统在不同房间和摆位下都能开机即用。
+\end{abstract}
+
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+
+\section{引言与系统目标}
+
+\subsection{为什么分两阶段迭代}
+本项目没有停留在离线跑通课程基线，而是随着硬件实测的推进，自然形成了\textbf{初版（v1）}和\textbf{终版（v2）}两套方案：
+\begin{itemize}
+\item \textbf{初版（v1）解决「离线基准打不准、跑不快」}：基于大华公开数据集复现课程流程，排查并修复了特征维度错位、去噪脚本耗时过长、单窗口易抖动误报以及中文路径报错等问题，使准确率、速度和体积都明显优于课件原版。
+\item \textbf{终版（v2）解决「搬到真机现场用不了」}：在自有实验室进行长时间静置与换位测试后，我们发现两个离线模型很难绕开的痛点——设备重启或挪动会改变接收电平导致模型漂移，而人坐着不动时方差特征会回落导致漏检。因此终版从特征和判决机制上做了彻底改造，转向现场空场自适应方案。
+\end{itemize}
+
+两个版本的设计差异汇总见表~\ref{tab:v1_vs_v2_design}。
+
+\begin{table}[htbp]
+\centering\small
+\setlength{\tabcolsep}{5pt}
+\caption{初版（v1）与终版（v2）核心设计演进对照}
+\label{tab:v1_vs_v2_design}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{设计模块} & \textbf{初版（v1：基线复现与修缮）} & \textbf{终版（v2：现场自适应重构）} \\
+\midrule
+特征提取 & 统一训练与实时推理为 59 维特征，消除口径错位 & 逐帧 L2 归一化消除增益跳变，提取与摆位无关的三项物理指标 \\
+信号滤波 & 矩阵化重写 Hampel 滤波，端到端提速 4.9 倍（1,015 帧/s） & 沿用快速滤波，新增 25 帧信号强度突变监控，遇遮挡冻结 3.5 秒 \\
+模型与判决 & 径向基支持向量机调参（7.06\,MB）配合 75 窗口表决 & 完成 0.08\,MB 超轻量 MLP 对比；现场默认采用开机空场校准与迟滞双门限 \\
+上位机软件 & 命令行实时推理、日志回放与中文路径临时中转 & 独立编写图形界面，支持校准倒计时、快捷键重校、三档强度与自动日志审计 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{感知原理简述}
+室内 WiFi 信号在传播过程中，会被墙壁、家具和人体多次反射和散射，在接收端叠加成多径信号。信道状态信息（CSI）记录了正交频分复用（OFDM）各个子载波上的信道频率响应：
+\begin{equation}
+H(f_k) = \|H(f_k)\| e^{j\angle H(f_k)}, \quad k = 1, 2, \dots, K
+\end{equation}
+
+与只反映总功率强弱的接收信号强度（RSSI）不同，CSI 幅度同时保留了多个频点的衰落细节。房间无人时，多径环境稳定，各子载波幅度只在底噪附近小幅起伏。有人进入活动后，身体会遮挡直射路径并引入新的动态反射，子载波的时域方差和相邻频点相关性都会随之改变。即使人静站或静坐不动，躯干造成的静态遮挡与胸腔呼吸微动（约 0.2--0.35\,Hz）仍会改变多径频谱的整体形状。系统正是利用这些动态波动与静态形状偏移，完成人员存在判定和活动强度估计。
+
+\subsection{课程要求与系统达成情况}
+对照《香农综合训练 II》课程任务书的验收标准，系统在准确率、感知距离、长时抗误报和计算开销四个方面均完成了验证，具体指标对照见表~\ref{tab:design_goals}。
+
+\begin{table}[htbp]
+\centering\small
+\setlength{\tabcolsep}{5pt}
+\caption{课程验收要求与系统实际达成情况}
+\label{tab:design_goals}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{评估项} & \textbf{课程验收要求} & \textbf{本系统实际达成情况} \\
+\midrule
+存在检测准确率 & 识别准确率 $\ge 95\%$ & 大华全库随机划分达 97.54\%（三场景 96.50\%--99.54\%）；终版自适应模式在多场景回放及现场静坐、活动测试中均稳定检出 \\
+有效感知距离 & 视距距离 $\ge 2\,\text{m}$ & 设备架高 1.2\,m，覆盖 2--5\,m 视距范围，在 2\,m 及以上点位均稳定触发 \\
+长期静态抗误报 & 12 小时静置无持续误报 & 大华无人数据表决误报率降至 0.085\%；本房间 12 小时连续录制前 10.35 小时零持续误报；终版双门限静置回放为 0\% 误报 \\
+模型体积与速度 & 体积与计算量综合优异 & 初版支持向量机缩小 62\%（7.06\,MB）；轻量 MLP 仅 0.08\,MB；终版自适应算法无需离线权重，预处理吞吐达 1,015 帧/s \\
+现场实用性 & 上位机演示与实测稳定 & 支持开机 10 秒清场与 10 秒空场校准、一键重校、手捂遮挡保护和三档运动强度显示 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{系统总体架构与软硬件设计}
+
+\subsection{硬件链路与部署配置}
+系统采用单发单收的 WiFi 链路结构，由一台普通 2.4\,GHz 路由器作为发射端、一块 ESP32-C5 开发板作为接收端，以及一台上位机电脑组成。实物设备与实验室部署场景如图~\ref{fig:design_hw} 所示，联调中有三点关键配置：
+\begin{itemize}
+\item \textbf{无线协议锁定}：路由器工作在 2.4\,GHz 频段、20\,MHz 带宽，并且必须开启 \textbf{Wi-Fi 5 兼容模式（802.11b/g/n）}。实测发现，如果路由器强制运行在 802.11ax 模式，开发板底层的 CSI 回调函数不会被触发，导致收不到数据。
+\item \textbf{物理摆放位置}：路由器与开发板固定在离地约 1.2\,m 的桌面或支架上，中间无遮挡，间距保持在 2--5\,m，让人体活动正好落在收发连线的有效感知区域内。
+\item \textbf{串口采集参数}：开发板通过板载下方的 USB 转串口接口（CP210x 芯片）连至电脑，波特率设为 921,600\,bps，固件以约 50\,Hz 的频率持续输出标准 \texttt{CSI\_DATA} 文本行。每帧包含序号、信号强度、噪声底、自动增益值、时间戳以及 228 个有符号整数（对应 114 个子载波的虚部与实部交替数据）。
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\textwidth,height=0.26\textheight,keepaspectratio]{board.jpg}
+    \caption{ESP32-C5 接收端开发板与串口连线}
+    \label{fig:design_hw_board}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\textwidth,height=0.26\textheight,keepaspectratio]{xiaomi.jpg}
+    \caption{2.4\,GHz 小米无线路由器（Wi-Fi 5 兼容模式）}
+    \label{fig:design_hw_ap}
+  \end{subfigure}
+
+  \vspace{0.6em}
+  \begin{subfigure}[b]{0.72\textwidth}
+    \centering
+    \includegraphics[width=\textwidth,height=0.28\textheight,keepaspectratio]{field.jpg}
+    \caption{1.2\,m 高度视距部署实验室测试场地}
+    \label{fig:design_hw_field}
+  \end{subfigure}
+  \caption{系统硬件无线链路实物与实验场地部署照片}
+  \label{fig:design_hw}
+\end{figure}
+
+\subsection{软件分层与双版本结构}
+为了便于复现和代码管理，我们把整个工程整理成可独立运行的初版（\texttt{v1}）和终版（\texttt{v2}）两个目录，完整结构见图~\ref{fig:design_repo_tree}：
+\begin{itemize}
+\item \textbf{初版工程（v1）}：面向大华公开数据集，涵盖特征批量提取、多种口径的数据集划分、支持向量机网格调参、静态误报统计，以及命令行实时推理脚本 \texttt{rt\_infer.py}。
+\item \textbf{终版工程（v2）}：保留离线模型对比与交叉验证工具链，并补充了真机部署所需的全套实用工具，包括硬件三关自检脚本 \texttt{preflight.py}（实机通过效果见图~\ref{fig:design_preflight}）、计划化分段采集脚本、12 小时断点续采与逐分钟审计工具，以及交互式演示上位机 \texttt{demo\_live.py}。
+\end{itemize}
+
+核心程序 \texttt{demo\_live.py} 采用清晰的三层结构：底层负责统一读取串口实时流或离线压缩日志（支持原速和倍速回放）；中间检测层并行运行存在判定、信号强度突变保护和运动强度识别三条支路；顶层基于 Python 自带的 \texttt{tkinter} 库绘制大字交互界面，同时将每个窗口的判决结果实时写入 CSV 日志，方便事后统计误报。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{C06_终端_v1与v2源码目录结构一览.png}
+  \caption{整理后的初版（v1）与终版（v2）工程目录结构及核心脚本一览}
+  \label{fig:design_repo_tree}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{C03_终端_v2_硬件三关自检preflight输出.png}
+  \caption{\texttt{preflight.py} 实机 \texttt{COM16} 三关硬件自检通过输出（5 秒实收 258 帧，约 52\,Hz）}
+  \label{fig:design_preflight}
+\end{figure}
+
+\section{数据预处理与特征提取设计}
+
+\subsection{基础 CSI 预处理流水线}
+原始串口数据里混有射频脉冲尖峰、增益跳变和慢速温漂。为了杜绝训练与推理不一致，系统两端严格共用同一套 7 步预处理流水线（帧解析与子载波筛选核心代码见图~\ref{fig:code_v1_parse}）：
+\begin{enumerate}
+\item \textbf{帧校验与复数取模}：只保留格式字段 \texttt{rx\_format == 2} 且长度 \texttt{data\_len == 228} 的完整帧，将每对虚实部整数取模并除以 10，得到 114 个子载波幅度 $A_k = |v_{2k} + j v_{2k+1}| / 10.0$。
+\item \textbf{筛选 27 个有效子载波}：去掉保护频带和导频边缘载波，固定选取信噪比较高的 27 个有效子载波索引：
+\[
+\mathcal{S} = \{1,3,7,9,13,15,19,21,25,27,31,33,37,39,43,45,49,51,55,57,61,65,67,71,73,75,77\}
+\]
+\item \textbf{Hampel 脉冲去噪}：对每个子载波施加 41 点滑动窗口，计算窗口中位数 $m$ 和中位绝对偏差 $\text{MAD} = \text{median}(|x - m|)$。当中心点偏离超过 $2.5 \times 1.4826\,\text{MAD}$ 时，用中位数替换该异常尖峰。
+\item \textbf{150 帧滑动窗口}：窗口长度取 $W = 150$ 帧，在 50\,Hz 采样下相当于 3.0 秒，刚好覆盖一次完整的人体呼吸周期。按课件实时节拍设置，每输入 7 帧（约 0.14 秒）输出一个新窗口，相邻窗口重叠 143 帧。
+\item \textbf{跳变畸变窗剔除}：在离线建库和固定模型支路中，如果相邻两帧的总幅度相对变化超过 0.8，直接丢弃该窗口，防止串口断包或射频突变污染样本。
+\item \textbf{4 阶零相位带通滤波}：沿时间轴依次做低通（归一化截止 0.4）和高通（归一化截止 0.006）零相位 Butterworth 滤波，并在高通后补回窗口直流均值。需要说明的是，在 50\,Hz 采样率下奈奎斯特频率为 25\,Hz，因此归一化频段 $[0.006, 0.4]$ 对应的\textbf{真实物理通带为 0.15--10\,Hz}，正好包住人体呼吸（0.2--0.35\,Hz）和日常肢体动作（0.5--5\,Hz）的主要频段。
+\item \textbf{子载波均值归一化}：将滤波后的矩阵按列除以各自窗口均值，削弱不同子载波之间固有增益的差异。
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\textwidth,height=0.62\textheight,keepaspectratio]{A01_代码_v1_59维特征与子载波解析.png}
+  \caption{初版 \texttt{build\_dataset\_rt.py} 中的 27 个有效子载波索引定义与 CSI 幅度解析代码}
+  \label{fig:code_v1_parse}
+\end{figure}
+
+\subsection{统一口径的 59 维特征}
+课件原版的离线训练脚本提取的是 41 维特征，而实时推理脚本提取的是 59 维特征，两者无法直接衔接。我们在初版中统一以实时侧的 59 维为准，对归一化后的 $150 \times 27$ 窗口提取三组特征：
+\begin{itemize}
+\item \textbf{各子载波时域方差（27 维）}：逐列计算 27 个子载波在窗口内的方差 $\sigma_k^2$，直接反映各频点的起伏大小。
+\item \textbf{跨子载波全局统计量（3 维）}：先对每个子载波分别求峰值因子偏置（$\max / \text{RMS} - 1$）、标准差和相对波动率（$(\max - \min)/\text{mean}$），再在 27 个子载波上取均值，用来概括整体波动水平。
+\item \textbf{相邻子载波相关系数（29 维）}：计算 26 对相邻子载波的时间序列皮尔逊相关系数，剔除处于频段衔接处的第 19 维（索引 18）后保留 25 维，再拼接这组相关系数的均值、标准差、最小值和最大值（4 维）。房间无人时相邻频点受底噪影响呈固定相关性，人员进入后会打破这种关联。
+\end{itemize}
+
+\subsection{终版位置与增益无关的三维特征}
+在实验室换位和重启测试中，我们发现上述 59 维特征按子载波编号展开，相当于把模型记死在了特定房间的摆放位置和接收电平上。只要挪动开发板，或者重新插拔 USB 引起自动增益控制（AGC）电平跳变，离线模型的分类边界就会发生偏移。
+
+针对这一问题，终版在 \texttt{demo\_live.py} 的 \texttt{\_window\_metrics} 函数中改用三项只看相对形态、对绝对功率和摆位不敏感的物理指标（核心实现见图~\ref{fig:code_v2_norm}）。
+
+记当前滑动窗口的原始幅度矩阵为 $W \in \mathbb{R}^{150 \times 27}$，第一步对\textbf{每一帧}单独做 L2 归一化：
+\begin{equation}
+W_n[t, :] = \frac{W[t, :]}{\|W[t, :]\|_2 + \epsilon}
+\end{equation}
+硬件自动增益或发射功率变化表现为所有子载波的同比例缩放，逐帧 L2 归一化可以从数学上彻底抵消这种乘性跳变，只保留归一化后的多径频谱形状。随后对去均值后的 $W_n$ 沿时间轴做 5 帧（0.1 秒）滑动平均得到 $W_s$，滤除高频白噪声，再计算三个指标：
+\begin{enumerate}
+\item \textbf{多径形状总波动（\texttt{shape\_rms}）}：衡量窗口内频谱形状的整体动态起伏，
+\begin{equation}
+r_{\text{shape}} = \sqrt{\sum_{k=1}^{27} \mathrm{Var}_t\bigl(W_s[:, k]\bigr)}
+\end{equation}
+\item \textbf{整体幅度变异系数（\texttt{amp\_cv}）}：对全载波平均幅度序列 $\bar{w}_t = \frac{1}{27}\sum_k W[t, k]$ 做 5 帧平滑后，计算标准差与均值之比 $c_{\text{amp}} = \sigma(\bar{w}_{\text{sm}}) / (\mu(\bar{w}_{\text{sm}}) + \epsilon)$，用来辅助捕捉大幅走动引起的总能量起伏。
+\item \textbf{静态多径形状偏移（\texttt{shape\_dist}）}：将当前窗口的时间平均归一化形状 $\bar{\mathbf{s}} = \frac{\text{mean}_t(W_n)}{\|\text{mean}_t(W_n)\|_2 + \epsilon}$ 与空场基准形状 $\mathbf{s}_0$ 做欧氏距离比较：
+\begin{equation}
+d_{\text{shape}} = \|\bar{\mathbf{s}} - \mathbf{s}_0\|_2
+\end{equation}
+当人进入房间后长时间静坐不动时，动态波动 $r_{\text{shape}}$ 会降得很低，但人体本身仍会改变无线反射路径，使 $d_{\text{shape}}$ 保持在明显高于空场基线的水平，从而解决纯方差特征容易漏检静止人体的问题。
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\textwidth,height=0.58\textheight,keepaspectratio]{A04_代码_v2_逐帧L2归一化与位置无关三指标.png}
+  \caption{终版 \texttt{demo\_live.py} 中逐帧 L2 归一化与位置无关三指标的核心实现}
+  \label{fig:code_v2_norm}
+\end{figure}
+
+\subsection{运动强度 31 维全局特征}
+在主支路判定房间「有人」后，系统会并行运行运动强度识别模块，对原始 150 帧窗口提取 31 维不绑定具体子载波编号的全局统计特征：
+\begin{itemize}
+\item \textbf{时域包络特征（11 维）}：全载波均值序列的标准差、95\%--5\% 分位差、峰值因子、差分变化率、过零率（5 维），加上窗口 4 等分后的子段标准差占比、峰值段位置与分段变异系数（6 维）。
+\item \textbf{频域能量与自相关特征（11 维）}：对均值序列加汉宁窗做功率谱分析，计算 0--0.3、0.3--0.8、0.8--2.0、2.0--5.0、5.0--10.0\,Hz 五个频段的能量占比及频谱熵、谱质心（7 维），再叠加滞后 5、10、20、40 帧的自相关系数（4 维）。
+\item \textbf{子载波协同特征（9 维）}：所有子载波两两相关矩阵上三角的均值、标准差、10\% 与 90\% 分位数（4 维），协方差矩阵前 3 大特征值的归一化占比（3 维），以及各子载波标准差的均值比与极差比（2 维）。
+\end{itemize}
+
+\section{分类模型与自适应判决设计}
+
+\subsection{初版基线模型：径向基支持向量机}
+初版采用 \texttt{libsvm} 的径向基核支持向量机（RBF-SVM）在 59 维特征空间中划分有人与无人边界：
+\begin{equation}
+f(\mathbf{x}) = \operatorname{sgn}\!\left(\sum_{i=1}^{N_{\text{SV}}} y_i \alpha_i \exp\!\bigl(-\gamma \|\mathbf{x} - \mathbf{x}_i\|^2\bigr) + b\right)
+\end{equation}
+我们在惩罚系数 $C \in \{1, 10, 100, 1000\}$ 和核参数 $\gamma \in \{0.01, 0.1, 1, 10, 100, 1000, 10000\}$ 组成的 28 组参数上做了网格搜索，验证准确率分布如图~\ref{fig:design_grid} 所示。当 $\gamma \ge 100$ 时模型明显过拟合；而在 $\gamma \in [0.01, 1]$ 且 $C \ge 10$ 区间内，准确率稳定在较高水平，继续增大 $C$ 只会徒增支持向量数量。综合精度和文件大小，初版选定 $C=10, \gamma=1$ 作为主力模型（含 9,447 个支持向量，体积 7.06\,MB），同时保留 $C=10, \gamma=0.1$ 作为 5.06\,MB 的轻量备选档。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{D01_图表_超参数网格搜索热力图.png}
+  \caption{支持向量机 28 组 $(C, \gamma)$ 超参数网格搜索验证准确率热力图}
+  \label{fig:design_grid}
+\end{figure}
+
+\subsection{轻量化探索：超轻量多层感知机（MLP）}
+为了进一步压缩模型体积和推理耗时，我们在相同的 59 维特征和按文件严格隔离的划分下，训练了一个三层全连接神经网络：输入 59 维（前置零均值单位方差标准化），经过 64 节点和 32 节点两层 ReLU 隐藏层，输出 1 个概率值。整个模型只有 5,953 个浮点权重，磁盘占用仅 0.08\,MB，推理时只需做几次小矩阵乘法，不需要像支持向量机那样保存近万条历史样本。
+
+\subsection{终版方案：开机空场校准与迟滞双门限}
+离线模型的根本局限在于跨房间、跨摆位容易失效。因此终版默认采用 \texttt{AdaptivePresenceModel}，把问题转化为「先花 20 秒认识当前空房间，再在线检测偏离」，包含三个衔接环节：
+
+\paragraph{1. 开机自动校准}
+程序启动或按下快捷键 \texttt{C} 后，先进入 10 秒清场倒计时，给操作人员留出离开测试区的时间；随后自动采集 10 秒空房间数据（约 71 个窗口）。为了防止人刚走出门时的尾段干扰污染基线，系统按波动大小 $r_{\text{shape}}$ 排序，只保留最平稳的 80\% 窗口（不少于 5 窗），用逐维中位数算出空场形状基准 $\mathbf{s}_0$，并用中位数 $m$ 和稳健标准差估计 $\hat{\sigma} = 1.4826\,\text{MAD}$（附上下限保护）分别标定三项指标的空场正常范围。
+
+\paragraph{2. 异常评分与迟滞双门限}
+进入监测阶段后，对每个新窗口计算三项标准化偏离分：
+\begin{equation}
+z_{\text{rms}} = \frac{r_{\text{shape}} - m_{\text{rms}}}{s_{\text{rms}}}, \quad
+z_{\text{cv}} = \frac{c_{\text{amp}} - m_{\text{cv}}}{s_{\text{cv}}}, \quad
+z_{\text{dst}} = \frac{d_{\text{shape}} - m_{\text{dist}}}{s_{\text{dist}}}
+\end{equation}
+取加权最大值作为综合异常分 $S = \max(z_{\text{rms}},\; 0.85\,z_{\text{cv}},\; 0.70\,z_{\text{dst}})$。考虑到「人走进来动静大、坐下来动静小」的物理规律，系统采用雷达传感器常用的施密特迟滞双门限判决：
+\begin{itemize}
+\item \textbf{从无人切到有人（触发门限 $\theta_{\text{on}} = 3.5$）}：门限较高，保证空房底噪和微小扰动不会引起误报；
+\item \textbf{从有人切回无人（保持门限 $\theta_{\text{hold}} = 0.45\,\theta_{\text{on}} = 1.575$）}：一旦确认有人进入，立即改用较低的保持门限。人坐下不动后，动态分虽然回落，但静态形状偏移 $z_{\text{dst}}$ 仍能把异常分维持在 $+1.6$ 到 $+3.3$ 之间（高于 1.575），因此不会掉回「无人」；只有人真正离开、分数跌回空房水平（低于 1.575），状态才会切回「无人」。
+\end{itemize}
+
+\paragraph{3. 无人期慢跟踪与有人期基线冻结}
+为了让系统连续运行数小时也不受温度缓慢漂移影响，程序内置了极慢速的指数滑动平均（更新系数 $\alpha = 0.002$）微调空场形状基线 $\mathbf{s}_0$。更新设有严格门控：只有在确认「无人」、信号未受干扰且异常分极低（$S < 0.30\,\theta_{\text{on}}$）时才允许微调；一旦判定「有人」（包括长时间静坐），基线立即冻结，避免把静止人体慢慢当成背景吸收掉。核心代码见图~\ref{fig:code_v2_calib}，实机启动校准界面见图~\ref{fig:design_gui_calib}。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\textwidth,height=0.62\textheight,keepaspectratio]{A05_代码_v2_空场稳健校准与迟滞双门限EMA冻结.png}
+  \caption{终版中位数/MAD 稳健基线校准、迟滞双门限与基线冻结核心代码}
+  \label{fig:code_v2_calib}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{B02_界面_v2_准备校准_10秒清场倒计时.png}
+    \caption{启动后 10 秒清场准备倒计时}
+    \label{fig:design_gui_calib_delay}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{B03_界面_v2_空场校准中_进度条界面.png}
+    \caption{10 秒空场基线实时采样进度}
+    \label{fig:design_gui_calib_bar}
+  \end{subfigure}
+  \caption{终版自适应系统实机启动校准两阶段交互界面}
+  \label{fig:design_gui_calib}
+\end{figure}
+
+\subsection{运动强度并行辅助支路}
+系统同步加载了基于自采动作数据训练的梯度提升树模型（\texttt{collect\_intensity4.pkl}，输入 31 维全局特征，树深 4、400 棵树）。在实时运行时剔除「无人」类别，仅输出「静止」「走动」「剧烈」三档，经过 21 窗口（约 2.9 秒）独立多数表决平滑后，在主支路判为「有人」时一并展示在界面上。
+
+\section{关键工程优化思路}
+
+\subsection{矩阵化 Hampel 滤波提速 4.9 倍}
+对课件原版预处理脚本做逐行耗时分析后，我们发现真正的性能瓶颈不是支持向量机推理（仅占约 9\%），而是原版 \texttt{hampel()} 函数每帧对 27 个子载波逐点跑 Python 双重循环，单帧触发约 4.5 万次标量中位数调用，占掉整条链路 73\% 的时间。
+
+在不改变任何数学逻辑的前提下，我们在 \texttt{fast\_preprocess.py} 中继承了原预处理类，仅将 Hampel 滤波重写为 NumPy 二维矩阵按列并行计算，一次性完成 $41 \times 27$ 矩阵的中位数和异常替换（核心代码见图~\ref{fig:code_v1_hampel}）。实测输出与原版的最大数值偏差仅 $9.1 \times 10^{-7}$（纯浮点舍入误差），单窗口去噪耗时从 25.3\,ms 降到 0.4\,ms，端到端处理速度从每秒 209 帧提升到 1,015 帧，达到 50\,Hz 实时采样需求的 20 倍余量。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\textwidth,height=0.55\textheight,keepaspectratio]{A02_代码_v1_向量化Hampel加速4.9倍.png}
+  \caption{\texttt{fast\_preprocess.py} 中矩阵化 Hampel 滤波核心实现}
+  \label{fig:code_v1_hampel}
+\end{figure}
+
+\subsection{时域多数表决抑制偶发误报}
+单窗口判决很容易受偶发干扰影响出现毛刺翻转。我们在判决后端增加长度为 $N$ 的循环表决队列，只有队列中「有人」票超过一半才输出有人状态。队列长度在响应速度和抗抖动之间需要权衡：
+\begin{itemize}
+\item \textbf{固定离线模型（$N = 75$ 窗）}：对应约 10.5 秒时间窗，状态切换响应约 5 秒，可将 15.8 万个大华无人窗口的误报率压缩 11 倍。
+\item \textbf{终版自适应双门限（$N = 35$ 窗）}：由于双门限本身已经挡掉了大部分边缘抖动，队列长度可以缩减到 35 窗（约 4.9 秒窗宽，切换响应约 2.5 秒），进出房间的响应明显更跟手。
+\end{itemize}
+初版 75 窗表决队列与中文路径中转代码如图~\ref{fig:code_v1_vote} 所示。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\textwidth,height=0.62\textheight,keepaspectratio]{A03_代码_v1_75窗多数表决与中文路径中转.png}
+  \caption{\texttt{rt\_infer.py} 中的纯英文临时路径中转与 75 窗多数表决实现}
+  \label{fig:code_v1_vote}
+\end{figure}
+
+\subsection{手捂遮挡与近场干扰冻结保护}
+联调中我们注意到一个特殊现象：用手捂住开发板天线再松开时，硬件自动增益会剧烈回调，导致输出短暂掉回「无人」。为此，检测层在提取特征之前加了一道独立的信号强度监控：实时记录最近 25 帧（约 0.5 秒）的接收信号强度并取中位数；只要当前帧相对中位数突变超过 8.0\,dB，立即触发 3.5 秒的状态冻结。冻结期间界面用黄色提示「信号受扰」并保持冻结前的结论，同时禁止受扰窗口进入表决队列和空场校准缓冲，防止异常数据污染状态机（实现代码见图~\ref{fig:code_v2_rssi}，实机界面见图~\ref{fig:design_gui_disturbed}）。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.86\textwidth,height=0.62\textheight,keepaspectratio]{A06_代码_v2_手捂遮挡RSSI突变冻结保护.png}
+  \caption{\texttt{demo\_live.py} 中基于滑动中位数的信号强度突变检测与表决隔离实现}
+  \label{fig:code_v2_rssi}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\textwidth]{B07_界面_v2_手捂遮挡_信号受扰冻结保护.png}
+  \caption{手捂开发板引发信号强度突变时，上位机切换「信号受扰」并冻结状态跳变}
+  \label{fig:design_gui_disturbed}
+\end{figure}
+
+\subsection{上位机重构与开箱即用封装}
+课件自带的上位机脚本长达 690 行，把串口读取、慢速滤波和模型推理写死在一起（初版回放曲线见图~\ref{fig:design_gui_v1}），既难接入新模型，也无法做开机交互校准。终版用 Python 标准库 \texttt{tkinter} 重新编写了零额外界面依赖的 \texttt{demo\_live.py}，提供全屏大字状态横幅（按 \texttt{F11} 切换全屏）、有人票比例曲线、分项异常分诊断条、校准进度条和一键重校按钮（快捷键 \texttt{C}），同时兼容实时串口、离线日志回放和无界面后台长测三种模式。运行期的无人、走动和静坐保活界面如图~\ref{fig:design_gui_v2_states} 所示。
+
+此外，我们还顺手解决了两个常见部署障碍：一是 \texttt{libsvm} 底层库打不开含中文的路径，代码在加载模型前会自动复制到系统纯英文临时目录再读取；二是终版源码包内置了精简后的课件预处理依赖目录 \texttt{course/}，去掉了硬编码盘符路径，换到任何一台电脑拉取代码后都能直接运行。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{B01_界面_v1_课件上位机_无人与有人曲线对照.png}
+  \caption{初版（v1）课件上位机链路下的「无人空场」与「有人活动」表决比例对照曲线}
+  \label{fig:design_gui_v1}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{B04_界面_v2_无人空场_零误报稳定状态.png}
+    \caption{无人空场（有人票 0\%，异常分 $+0.24$）}
+    \label{fig:design_gui_idle}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{B05_界面_v2_有人走动_高异常分与运动强度.png}
+    \caption{有人走动（有人票 100\%，运动强度：走动）}
+    \label{fig:design_gui_walk}
+  \end{subfigure}
+
+  \vspace{0.6em}
+  \begin{subfigure}[b]{0.60\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{B06_界面_v2_有人静坐_迟滞双门限保活状态.png}
+    \caption{有人静坐（动态归零后靠空间偏移 $12.5 > 1.6$ 实现双门限保活）}
+    \label{fig:design_gui_sit}
+  \end{subfigure}
+  \caption{终版 \texttt{demo\_live.py} 重构上位机在无人、走动与静坐保活下的三态交互界面}
+  \label{fig:design_gui_v2_states}
+\end{figure}
+
+\section{总结与后续改进方向}
+
+回顾整个开发过程，团队先通过统一 59 维特征、矩阵化 Hampel 滤波和多数表决把课程离线基线做扎实，再通过轻量化模型对比和 12 小时现场实测暴露出电平漂移与静坐漏检两个真问题，最终用逐帧 L2 归一化、开机空场校准、迟滞双门限和信号突变冻结给出了可现场即插即用的解决方案。
+
+受限于单天线单链路硬件，当前系统还无法区分房间内的具体人数或定位目标位置。后续如果接入多天线或多节点协同，结合载波相位差、到达角（AoA）以及多普勒时频特征，有望进一步扩展到多人计数与精细动作识别。
+
+\end{document}

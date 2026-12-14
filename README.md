@@ -1,10 +1,19 @@
 # 基于 WiFi CSI 的人员存在感知系统
 
-用一块 ESP32-C5 采集 WiFi 信道状态信息（CSI），判断房间里有没有人。完整链路：**CSI 采集 → 数据解析 → 预处理 → 特征提取 → SVM 训练 → 实时推理**。
+用一块 ESP32-C5 采集 WiFi 信道状态信息（CSI），判断房间里有没有人。完整链路：**CSI 采集 → 数据解析 → 预处理 → 特征提取 → 模型训练 / 自适应基线 → 实时推理**。
 
 不依赖摄像头、不依赖可穿戴设备，只利用人体对 WiFi 多径传播的扰动。
 
-> **📌 先读 [`STATUS.md`](STATUS.md)** —— 项目当前进展、全部指标的**四种口径**、已知问题、待办清单都在那里。本文只讲怎么用。
+> **🚀 终版快速启动（已内置 `course/` 预处理依赖，克隆即跑）**
+> ```powershell
+> pip install -r requirements.txt
+> python src/demo_live.py -p COM16
+> ```
+> - **默认模式（`adaptive`）**：开机先 10 s 清场倒计时，再 10 s 空场基线校准，采用**逐帧 L2 归一化 + 迟滞双门限（触发 3.5 / 保持 1.575）+ 手捂 RSSI 突变冻结（>8 dB 暂停 3.5 s）**，并同步显示 **3 档运动强度**（`collect_intensity4.pkl`）；界面按 **`C`** 键可随时重新校准空场。
+> - **切换离线模型对照**：加 `-m models/CSI_presence_room.pkl`、`-m models/CSI_presence_mlp_dahua.pkl` 或 `-m models/CSI_presence_final.model`。
+> - **人数粗估（可选）**：加 `--count models/collect_count3.pkl`（0 人 / 1 人 / 多人）。
+> - **先读 [`STATUS.md`](STATUS.md)** —— 仓库各口径数字、已知问题与模型说明见该文件。
+
 > 下面的「效果速览」是**课件口径（随机 8:2 划分）**；按文件分组的严格口径只有 80.21%，两者差异与原因见 STATUS.md §2。
 
 ---
@@ -89,8 +98,9 @@ ESP32-C5 STA（CSI 采集固件）── USB 串口 921600 ──► CSI_DATA �
 │   ├── collect_action7.pkl      # 动作 7 类
 │   ├── collect_intensity4.pkl   # 活动强度 4 档
 │   └── reports/                 # 全部评估结果 JSON
+├── course/                      # 课件预处理依赖（csi_data_preprocess_class_RTrun.py、slidingWindow.py、hampel/）
 ├── data/samples/                # 自采数据每类 60 秒样本 + 静置样本
-├── docs/                        # 设计文档 / 测试报告 / 指南
+├── docs/                        # 设计文档 / 测试报告 / 指南（终版报告见 docs/终版_*.tex）
 └── STATUS.md                    # 项目现状（先读这个）
 ```
 
@@ -108,9 +118,9 @@ python -m pip install -r requirements.txt
 
 ### 2. 课件工具包路径
 
-本仓库只包含我们自己写的代码。预处理核心类 `csi_data_preprocess_class_RTrun.py` 及其 `hampel/`、`slidingWindow.py` 属于课程资料，需要从课件目录取得。
+预处理核心类 `csi_data_preprocess_class_RTrun.py` 及其 `hampel/`、`slidingWindow.py` 已内置在 `course/`（终版 `demo_live.py` 克隆即跑，无需设置）。
 
-默认路径写死在代码里，也可以直接用环境变量覆盖：
+旧脚本的默认路径写死在代码里，也可以用环境变量覆盖：
 
 ```powershell
 # Windows PowerShell

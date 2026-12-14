@@ -1,0 +1,582 @@
+\documentclass[11pt,a4paper]{ctexart}
+\setCJKmainfont{Noto Serif CJK SC}
+\setCJKsansfont{Noto Sans CJK SC}
+
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage[section]{placeins}
+\graphicspath{{./}{prtscreen/}{figures/}}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\definecolor{zjublue}{HTML}{003F88}
+\usepackage[colorlinks=true,linkcolor=zjublue,urlcolor=zjublue]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.35em}
+\setlist[itemize]{leftmargin=2.0em,itemsep=0.2em,topsep=0.25em}
+\setlist[enumerate]{leftmargin=2.0em,itemsep=0.2em,topsep=0.25em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small 《香农综合训练 II》无线技术前沿与应用实践项目}
+\fancyhead[R]{\small WiFi CSI 人员存在感知系统 · 测试报告}
+\fancyfoot[C]{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{zjublue}\leaders\hrule height \headrulewidth\hfill}}
+
+\begin{document}
+
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+\noindent\textcolor{zjublue}{\rule{\textwidth}{2.2pt}}\par
+\nointerlineskip\vspace{0.25em}
+\noindent\textcolor{zjublue}{\rule{\textwidth}{0.6pt}}\par
+
+\vspace*{1.6cm}
+\IfFileExists{ZJU.jpg}{\includegraphics[width=0.42\textwidth]{ZJU.jpg}}{%
+  \fbox{\parbox[c][2.2cm]{6.8cm}{\centering\small\color{black!55} 浙江大学校徽占位区\par\vspace{0.3em}上传 \texttt{ZJU.jpg} 至同目录即可自动显示}}%
+}\par
+
+\vspace{1.8cm}
+{\Large\color{zjublue}\textbf{《香农综合训练 II》}}\par
+\vspace{0.55em}
+{\LARGE\textbf{无线技术前沿与应用实践项目}}\par
+
+\vspace{0.9cm}
+\textcolor{zjublue}{\rule{0.46\textwidth}{1.5pt}}\par
+\vspace{0.9cm}
+
+{\Large\textbf{基于 WiFi CSI 的人员存在感知系统}}\par
+\vspace{0.55em}
+{\large\color{black!75} 综合测试与性能评估报告}\par
+
+\vfill
+
+\renewcommand{\arraystretch}{1.55}
+{\large
+\begin{tabular}{rl}
+\textbf{项目组别：} & 第 6 组 \\
+\textbf{小组成员：} & 麻轩诚 \quad 武旻阳 \quad 黄晨 \\
+\textbf{提交日期：} & 2026 年 12 月 \\
+\end{tabular}
+}
+\renewcommand{\arraystretch}{1.0}
+
+\vspace{1.4cm}
+\noindent\textcolor{zjublue}{\rule{\textwidth}{1.2pt}}
+\end{titlepage}
+
+\pagenumbering{roman}
+\begin{abstract}
+本报告系统记录了 WiFi CSI 人员存在感知系统从初版（v1）到终版（v2）的全部实测数据与验证结论。所有数字均按测试口径分开标明，确保结果客观、可复现。
+
+在第一阶段（初版 v1）中，系统基于大华官方数据集（59 份日志、2,319,732 帧）完成复现与基础优化。在全库随机划分口径下，重训后的支持向量机模型准确率达到 97.54\%，穿墙、公寓、小会议室三个场景的独立准确率介于 96.50\% 至 99.54\% 之间；模型体积比课件基线缩小 62\%（降至 7.06\,MB）；配合 75 窗口多数表决后，大华无人数据的静态误报率降至 0.085\%；矩阵化 Hampel 滤波将端到端处理吞吐提升至每秒 1,015 帧（提速 4.9 倍）。
+
+在第二阶段（终版 v2）中，团队重点验证了模型轻量化与真机现场表现。按录制文件严格隔离测试时，三层全连接网络（MLP）仅占 0.08\,MB（为支持向量机的 1/94），取得 88.51\% 准确率和每秒 262 万样本的推理吞吐。在自有实验室 12.02 小时连续静置采集中，本房间模型在前 10.35 小时保持零持续误报，但也暴露出重启插拔引发电平偏移的问题。最终落地的空场自适应双门限系统彻底解决了这一痛点：在空房、隔墙、静坐、静站及多类活动样本回放中实现 0\% 静态误报与 100\% 有人检出，真机实测实现 100\% 静坐保活，手捂天线误判从 35 窗压降至 1 窗，三档运动强度文件级准确率达 91.7\%。
+\end{abstract}
+
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+
+\section{测试概况与评估体系}
+
+\subsection{两阶段测试成果总览}
+围绕课程验收标准，项目先通过初版（v1）建立高效的离线基准，再通过终版（v2）完成轻量化选型与真机现场验证。两阶段的核心测试结果汇总见表~\ref{tab:v1_vs_v2_test}，分项数据详见第 3 至第 6 章。
+
+\begin{table}[htbp]
+\centering\small
+\setlength{\tabcolsep}{4.5pt}
+\caption{初版（v1）与终版（v2）关键实测成果总览}
+\label{tab:v1_vs_v2_test}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{测试维度} & \textbf{初版（v1：基线复现与优化）} & \textbf{终版（v2：轻量化与现场实测）} \\
+\midrule
+检测准确率 & 口径 A 达 \textbf{97.54\%}（课件基线 93.75\%）；口径 B 三场景达 \textbf{96.50\%--99.54\%} & 严格按文件口径 C 中 MLP 达 \textbf{88.51\%}；终版现场与回放（口径 D2）静坐及活动检出 \textbf{100\%} \\
+静态误报控制 & 75 窗表决压低大华无人误报至 \textbf{0.085\%}（15.8 万窗仅 2 次事件） & 12 小时静置前 10.35 小时零持续误报；终版双门限静置与隔墙空房回放误报 \textbf{0.0\%} \\
+体积与速度 & 支持向量机缩至 \textbf{7.06\,MB}（减小 62\%）；端到端提速 \textbf{4.9 倍}（1,015 帧/s） & MLP 缩至 \textbf{0.08\,MB}、速度 \textbf{262 万样本/s}（快 546 倍）；自适应模式无需离线权重 \\
+现场鲁棒性 & 打通离线回放与串口命令行实时推理 & 手捂误判从 35 窗降至 \textbf{1 窗}；现场静坐 \textbf{194/194 窗}全保活；三档强度文件级 \textbf{91.7\%} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{测试对象与实验平台}
+本次评测覆盖项目演进过程中的四套存在检测方案及一套运动强度模型：
+\begin{itemize}
+\item \textbf{课件基线模型}：\texttt{CSI\_\_50Hz27SBCW150.model}（径向基支持向量机，$\gamma=2$，体积 18.65\,MB，含 21,705 个支持向量）。
+\item \textbf{初版主力模型}：\texttt{CSI\_presence\_final.model}（径向基支持向量机，$C=10, \gamma=1$，体积 7.06\,MB，含 9,447 个支持向量；另测 $C=10, \gamma=0.1$ 轻量折中档）。
+\item \textbf{终版轻量化与本房间模型}：超轻量多层感知机 \texttt{CSI\_presence\_mlp\_dahua.pkl}（59--64--32--1 结构，0.08\,MB）与本房间梯度提升树模型 \texttt{CSI\_presence\_room.pkl}（0.55\,MB）。
+\item \textbf{终版默认自适应系统与强度模型}：\texttt{AdaptivePresenceModel}（逐帧 L2 归一化配合 3.5/1.575 迟滞双门限及 35 窗表决，无离线权重）及三档运动强度模型 \texttt{collect\_intensity4.pkl}（1.99\,MB）。
+\end{itemize}
+
+离线训练与吞吐测试运行在 Windows 11 笔记本电脑（AMD Ryzen 9 7940H，Python 3.13，\texttt{libsvm-official 3.37}，\texttt{scikit-learn 1.8.0}）。真机联调与 12 小时静置采集使用 2.4\,GHz Wi-Fi 5 兼容模式路由器与 ESP32-C5 开发板（串口 \texttt{COM16}，波特率 921,600\,bps，采样率约 50\,Hz），设备固定在离地 1.2\,m 处，视距间距 2--5\,m。硬件实物与测试场地见图~\ref{fig:test_hw}，每次真机实测前均运行 \texttt{preflight.py} 完成串口、帧率与模型三关自检（见图~\ref{fig:test_preflight}）。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\textwidth,height=0.26\textheight,keepaspectratio]{board.jpg}
+    \caption{ESP32-C5 开发板与串口连线}
+    \label{fig:test_hw_board}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.47\textwidth}
+    \centering
+    \includegraphics[width=\textwidth,height=0.26\textheight,keepaspectratio]{xiaomi.jpg}
+    \caption{2.4\,GHz 小米路由器（发射端）}
+    \label{fig:test_hw_ap}
+  \end{subfigure}
+
+  \vspace{0.6em}
+  \begin{subfigure}[b]{0.72\textwidth}
+    \centering
+    \includegraphics[width=\textwidth,height=0.28\textheight,keepaspectratio]{field.jpg}
+    \caption{实验室 1.2\,m 视距测试场地}
+    \label{fig:test_hw_field}
+  \end{subfigure}
+  \caption{实机实验平台硬件设备与实验室测试场地实景}
+  \label{fig:test_hw}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\textwidth]{C03_终端_v2_硬件三关自检preflight输出.png}
+  \caption{现场实测前 \texttt{preflight.py} 三关硬件与模型自检通过记录（约 52\,Hz 稳定接收）}
+  \label{fig:test_preflight}
+\end{figure}
+
+\subsection{评价指标与测试口径}
+由于滑动窗口相邻样本高度重叠，随机划分与按文件划分得出的准确率差距很大。为避免混淆，报告统一采用六项标准分类指标（见表~\ref{tab:metrics_def}），并将全部实验按四类（细分五项）测试口径分开汇报（见表~\ref{tab:split_protocols}）。
+
+\begin{table}[htbp]
+\centering
+\caption{分类性能评价指标定义}
+\label{tab:metrics_def}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm} >{\centering\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{指标名称} & \textbf{计算公式} & \textbf{工程含义} \\
+\midrule
+准确率 & $(\text{TP}+\text{TN})/N$ & 全部测试窗口的总体判对比例 \\
+精确率 & $\text{TP}/(\text{TP}+\text{FP})$ & 判为「有人」的结果中真实有人的比例 \\
+召回率 & $\text{TP}/(\text{TP}+\text{FN})$ & 真实「有人」窗口中被正确检出的比例 \\
+F1 分数 & $2PR/(P+R)$ & 精确率与召回率的调和平均 \\
+误报率 & $\text{FP}/(\text{FP}+\text{TN})$ & 真实「无人」静置时误判为有人的比例 \\
+平衡准确率 & $\bigl(R + \text{TN}/(\text{TN}+\text{FP})\bigr)/2$ & 消除正负样本比例不均影响的公平准确率 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{测试划分与评估口径说明}
+\label{tab:split_protocols}
+\begin{tabularx}{\textwidth}{>{\centering\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{口径编号} & \textbf{划分方式} & \textbf{测试目的与适用结论} \\
+\midrule
+口径 A & 大华全库分层随机 8:2 & 与课件原版对齐基准对比（80,000 训练 / 26,000 测试） \\
+口径 B & 分场景独立随机 8:2 & 检验穿墙、公寓、小会议室各自环境下的分类效果 \\
+口径 C & 严格按录制文件分组 & 杜绝同段滑窗重叠泄漏，检验跨文件泛化能力与模型轻量化对比 \\
+口径 D1 & 本房间留一与 12 小时静置 & 检验固定摆位下的长期无人稳定性与误报特性 \\
+口径 D2 & 终版自适应回放与真机实测 & 检验逐帧归一化、空场校准、迟滞双门限与手捂保护的现场闭环表现 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{数据集构成与使用分工}
+
+测试围绕\textbf{大华官方数据集}与\textbf{团队硬件自采数据集}展开：前者样本量大、场景丰富，适合做超参数调优和离线模型对比；后者来自自有实验室真机录制，用来检验长时间静置、手捂遮挡和实际部署稳定性。
+
+\subsection{大华官方数据集}
+官方数据集共有 59 份原始日志，累计 2,319,732 帧（总时长 12.82 小时，约 2.15\,GB）。经 150 帧滑窗预处理与跳变剔除后，共得到 320,880 条 59 维有效样本，其中「有人」162,474 条、「无人」158,406 条，正负比例约为 $1.03:1$，三场景构成见表~\ref{tab:dahua_data}。
+
+\begin{table}[htbp]
+\centering
+\caption{大华官方数据集三场景构成统计}
+\label{tab:dahua_data}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.4cm} >{\centering\arraybackslash}p{1.5cm} >{\centering\arraybackslash}p{2.1cm} >{\centering\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{场景类别} & \textbf{文件数} & \textbf{总帧数} & \textbf{录制时长} & \textbf{覆盖条件} \\
+\midrule
+穿墙场景 & 16 & 337,426 & 112.5\,min & 薄墙、厚墙、穿门；收发双侧活动；两块开发板 \\
+公寓场景 & 25 & 765,740 & 255.2\,min & 视距、一堵墙、两堵墙、木柜遮挡；收发双侧 \\
+小会议室 & 18 & 1,216,566 & 405.5\,min & 收发间距 2\,m；单/双人；含绿植摆动与金属转动对照 \\
+\textbf{合计} & \textbf{59} & \textbf{2,319,732} & \textbf{12.82\,h} & \textbf{有效样本 320,880 条（有人 6.53\,h / 无人 6.29\,h）} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{团队硬件自采数据集}
+团队用 ESP32-C5 在实验室进一步采集了三批实测数据，总计超过 237 万帧：
+\begin{enumerate}
+\item \textbf{常规专项采集（29 段）}：共 106,925 帧（35.6 分钟），包含无人、静止站、静止坐、走动、挥手、蹲下、坐下 7 类动作，0--3 人对照、隔墙非视距对照以及 3 段手捂天线再松开的异常样本。
+\item \textbf{本房间精标集（14 段）}：固定 1.2\,m 摆位，补采多时段纯空房（3 段）、1--3\,m 距离活动与走动、坐下起立和静坐，用于本房间模型留一验证和视距距离标定。
+\item \textbf{12 小时连续静置测试集（\texttt{soak\_20261210.txt}）}：通过断点续采脚本连续录制 2,160,851 帧（12.02 小时，2.10\,GB，无截断残行），专门用于考核长期无人状态下的误报表现。
+\end{enumerate}
+
+代码仓库 \texttt{data/samples/} 目录下保留了每类采集的代表性压缩样本（15 份 \texttt{.txt.gz} 文件）以及终版实机验证自动记录的 CSV 日志，可直接一键回放复现。
+
+\section{初版基线性能与预处理加速测试（大华数据集）}
+
+\subsection{全库随机划分对比（口径 A）}
+在口径 A 测试集（26,000 条样本，其中有人 20,000 条、无人 6,000 条）上，初版主力模型（$C=10, \gamma=1$）准确率为 97.54\%，混淆矩阵为 $\text{TP}=19{,}440$、$\text{FN}=560$、$\text{FP}=79$、$\text{TN}=5{,}921$。与课件原版及轻量折中档（$C=10, \gamma=0.1$）的对比见表~\ref{tab:baseline_compare}。
+
+在 28 组超参数网格搜索中（图~\ref{fig:test_grid}），验证准确率在 $C\ge 10$、$\gamma\in[0.01,1]$ 区间稳定在 96.63\%--97.43\%。最终选定的主力模型平衡准确率达 97.94\%，比课件基线高出 3.79 个百分点，单窗口误报率相对下降 81.3\%，文件体积缩小 62\%（直观对比见图~\ref{fig:test_baseline_bar}）。
+
+\begin{table}[htbp]
+\centering\small
+\setlength{\tabcolsep}{4.5pt}
+\caption{大华数据集口径 A（26,000 测试样本）模型对比}
+\label{tab:baseline_compare}
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{模型版本} & \textbf{准确率} & \textbf{精确率} & \textbf{召回率} & \textbf{F1} & \textbf{单窗误报率} & \textbf{体积} & \textbf{支持向量数} \\
+\midrule
+课件基线（$\gamma=2$） & 93.75\% & 97.79\% & 93.99\% & 0.9586 & 7.07\% & 18.65\,MB & 21,705 \\
+初版折中（$C=10,\gamma=0.1$） & 97.07\% & 99.59\% & 96.59\% & 0.9807 & 1.33\% & 5.06\,MB & 6,975 \\
+\textbf{初版主力（$C=10,\gamma=1$）} & \textbf{97.54\%} & \textbf{99.60\%} & \textbf{97.20\%} & \textbf{0.9838} & \textbf{1.32\%} & \textbf{7.06\,MB} & \textbf{9,447} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\textwidth]{D01_图表_超参数网格搜索热力图.png}
+  \caption{28 组 $(C,\gamma)$ 超参数网格搜索验证准确率热力图}
+  \label{fig:test_grid}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.84\textwidth]{D02_图表_基线与初版准确率误报率对比.png}
+  \caption{课件基线模型与初版重训模型在口径 A 下的准确率与单窗误报率对比}
+  \label{fig:test_baseline_bar}
+\end{figure}
+
+\subsection{分场景独立评估（口径 B）}
+对穿墙、公寓和小会议室三个场景分别按 8:2 独立划分并评估，结果见表~\ref{tab:scene_eval} 与图~\ref{fig:test_scenes}。三个场景准确率均高于 95\% 验收线，其中含绿植摆动和金属转动干扰的小会议室提升最大，准确率从 92.44\% 升至 99.54\%，单窗口误报率从 10.94\% 降至 0.44\%。
+
+\begin{table}[htbp]
+\centering\small
+\setlength{\tabcolsep}{5pt}
+\caption{三大场景独立评估结果（口径 B）}
+\label{tab:scene_eval}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{场景} & \textbf{训练 / 测试样本} & \textbf{基线准确率} & \textbf{本方案准确率} & \textbf{F1} & \textbf{单窗误报率} & \textbf{体积} \\
+\midrule
+穿墙场景 & 37,056 / 9,265 & 89.67\% & \textbf{96.50\%} & 0.9636 & 1.84\% & 5.11\,MB \\
+公寓场景 & 84,130 / 21,033 & 97.40\% & \textbf{98.58\%} & 0.9877 & 0.76\% & 6.18\,MB \\
+小会议室 & 135,516 / 33,880 & 92.44\% & \textbf{99.54\%} & 0.9951 & 0.44\% & 3.38\,MB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.84\textwidth]{D03_图表_分场景独立评估对比.png}
+  \caption{穿墙、公寓、小会议室三大场景独立评估（口径 B）准确率对比}
+  \label{fig:test_scenes}
+\end{figure}
+
+\subsection{静态误报测试与多数表决效果}
+在全部 22 份大华无人日志（合计 6.29 小时、158,406 个有效窗口）上测试不同表决队列长度 $N$ 的去抖效果，统计结果见表~\ref{tab:vote_fa}（状态由无人翻转为有人计 1 次误报事件）。
+
+\begin{table}[htbp]
+\centering\small
+\caption{大华全部 158,406 个无人窗口上的多数表决效果}
+\label{tab:vote_fa}
+\begin{tabularx}{\textwidth}{>{\centering\arraybackslash}p{2.6cm} >{\centering\arraybackslash}p{2.2cm} >{\centering\arraybackslash}p{2.2cm} >{\centering\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{表决窗口 $N$} & \textbf{时间跨度} & \textbf{表决后误报率} & \textbf{误报次数} & \textbf{工程评估} \\
+\midrule
+1（不表决） & 单窗 & 0.954\% & 1,511 & 存在大量单窗孤立抖动 \\
+25 & 约 3.5\,s & 0.094\% & 5 & 绝大部分毛刺已被滤除 \\
+\textbf{75（离线推荐）} & \textbf{约 10.5\,s} & \textbf{0.085\%} & \textbf{2} & \textbf{误报率压低 11 倍，纯静态片段 0 虚警} \\
+125 & 约 17.5\,s & 0.086\% & 2 & 延迟变长且无进一步收益 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+引入 75 窗口表决后，静态误报率相比课件单窗基线（7.07\%）累计下降 98.8\%。全部 22 份无人文件中仅剩 2 次短时误报，分别对应小会议室绿植持续晃动和公寓墙外人员走动，其余纯静态空房文件均为零虚警。
+
+\subsection{预处理加速与端到端回放验证}
+对比矩阵化预处理与课件原版在相同日志和模型下的运行耗时（表~\ref{tab:speedup} 与图~\ref{fig:test_speedup}），Hampel 单窗口去噪耗时从 25.3\,ms 降到 0.4\,ms（快 63 倍），整条链路吞吐从每秒 209 帧提高到 1,015 帧（快 4.9 倍），在 50\,Hz 采样率下留有约 20 倍算力余量。
+
+对未参与训练的两段穿门日志进行端到端离线回放，有人穿门（5,831 帧 / 791 窗）与无人空房（19,062 帧 / 2,681 窗）在表决后均达到 100\% 判对率，并完成串口 \texttt{COM16} 实时在线验证（回放曲线及终端输出见图~\ref{fig:test_v1_gui} 和图~\ref{fig:test_v1_term}）。
+
+\begin{table}[htbp]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\caption{矩阵化预处理前后各环节耗时与端到端吞吐对比}
+\label{tab:speedup}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.8cm} >{\centering\arraybackslash}p{2.4cm} >{\centering\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{处理环节} & \textbf{课件原版} & \textbf{矩阵化实现} & \textbf{优化效果} \\
+\midrule
+文本解析（27 维幅度） & 0.2\,ms/帧 & 0.2\,ms/帧 & 保持一致 \\
+\textbf{Hampel 脉冲去噪} & \textbf{25.3\,ms/窗} & \textbf{0.4\,ms/窗} & \textbf{快 63 倍（最大偏差 $9.1\times 10^{-7}$）} \\
+预处理小计（含滤波/特征） & 34.0\,ms/窗 & 7.3\,ms/窗 & 总耗时下降 78.5\% \\
+支持向量机前向推理 & 0.8\,ms/窗 & 0.8\,ms/窗 & 纯前向约 0.37\,ms/窗 \\
+\textbf{端到端综合吞吐} & \textbf{209 帧/s} & \textbf{1,015 帧/s} & \textbf{加速 4.9 倍（50\,Hz 余量 20 倍）} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.84\textwidth]{D04_图表_预处理向量化加速4.9倍对比.png}
+  \caption{矩阵化 Hampel 滤波与端到端推理吞吐加速 4.9 倍实测对比}
+  \label{fig:test_speedup}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{B01_界面_v1_课件上位机_无人与有人曲线对照.png}
+  \caption{初版（v1）大华样本回放下的上位机无人（0\%）与有人（100\%）表决比例对照曲线}
+  \label{fig:test_v1_gui}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.94\textwidth}
+    \centering
+    \includegraphics[width=\textwidth,height=0.38\textheight,keepaspectratio]{C01_终端_v1_离线回放无人与有人输出.png}
+    \caption{大华 60 秒无人与有人样本离线回放输出}
+    \label{fig:test_v1_term_file}
+  \end{subfigure}
+
+  \vspace{0.6em}
+  \begin{subfigure}[b]{0.94\textwidth}
+    \centering
+    \includegraphics[width=\textwidth,height=0.38\textheight,keepaspectratio]{C02_终端_v1_实机COM16串口实时推理输出.png}
+    \caption{连接 ESP32-C5 串口 \texttt{COM16} 实时在线推理输出}
+    \label{fig:test_v1_term_live}
+  \end{subfigure}
+  \caption{初版（v1）\texttt{rt\_infer.py} 离线回放与实机串口实时推理终端实录}
+  \label{fig:test_v1_term}
+\end{figure}
+
+\section{模型轻量化对比与跨文件泛化验证（口径 C）}
+
+\subsection{按录制文件隔离的三模型对比}
+随机划分会把同一段录音里高度重叠的相邻窗口拆进训练集和测试集，容易高估真实泛化能力。为此，我们在严格按文件隔离的口径 C 下（训练集 72,580 样本，测试集为完全未见过的 10 份独立文件、共 27,058 样本），同口径评测了径向基支持向量机（SVM）、梯度提升树（HGB）与三层全连接网络（MLP），结果见表~\ref{tab:three_models} 与图~\ref{fig:test_three_models}。
+
+\begin{table}[htbp]
+\centering\small
+\caption{严格按文件分组划分下的三模型性能对比（口径 C，27,058 测试样本）}
+\label{tab:three_models}
+\begin{tabular}{lccc}
+\toprule
+\textbf{评价指标} & \textbf{支持向量机（SVM）} & \textbf{梯度提升树（HGB）} & \textbf{多层感知机（MLP）} \\
+\midrule
+测试准确率 & 87.21\% & 84.78\% & \textbf{88.51\%} \\
+精确率 & 84.62\% & 81.82\% & \textbf{85.98\%} \\
+召回率 & 98.79\% & \textbf{99.24\%} & 98.93\% \\
+F1 分数 & 0.9116 & 0.8969 & \textbf{0.9200} \\
+误报率 & 36.02\% & 44.23\% & \textbf{32.38\%} \\
+漏报率 & 1.21\% & \textbf{0.76\%} & 1.07\% \\
+平衡准确率 & 81.39\% & 77.50\% & \textbf{83.27\%} \\
+\textbf{模型体积} & 7.35\,MB & 0.80\,MB & \textbf{0.08\,MB} \\
+参数规模 & 9,798 个支持向量 & 200 棵树 $\times$ 深 6 & \textbf{5,953 个权重} \\
+训练耗时 & 102.3\,s & \textbf{3.0\,s} & 5.4\,s \\
+\textbf{推理吞吐} & 4,803 样本/s & 14,656 样本/s & \textbf{2,622,639 样本/s} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+在 11 项评测指标中，MLP 拿到 9 项第一：体积仅为支持向量机的 1/94（0.08\,MB 对比 7.35\,MB），推理速度高出约 546 倍，未见文件测试准确率达到 88.51\%（在公寓和小会议室未见文件上分别达到 99.00\% 和 97.14\%）。相比逐维切分的树模型，全连接网络更能捕捉 27 个子载波之间的联合相关性。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.88\textwidth]{D05_图表_三模型轻量化与泛化对比_SVM_HGB_MLP.png}
+  \caption{按文件分组划分（口径 C）下 SVM、HGB 与超轻量 MLP 综合性能与体积对比}
+  \label{fig:test_three_models}
+\end{figure}
+
+\subsection{五折交叉验证与相对基线的启发}
+将按文件隔离测试扩展到大华全库 59 份文件的 5 折交叉验证（320,880 样本），原始 59 维特征的平均准确率为 80.21\%。逐一排查错判文件后发现，主要拖累来自两部分：一是 4 段 1 号开发板的空房日志（其底噪方差比 2 号板高约 15 倍），二是 4 段绿植摆动或金属持续转动的干扰日志。剔除这 8 段特殊文件后，5 折跨录制准确率升至 93.32\%。
+
+更关键的发现是：如果在每份文件内部扣除自身 10\% 分位数作为相对基线，全库 59 文件的 5 折准确率立刻从 80.21\% 跃升至 \textbf{87.49\%}，跨文件误报率从 37.4\% 降到 18.6\%。这一组实验直接指明了终版的改进方向——必须引入开机空场基线自适应，而不能靠离线模型硬记绝对数值。
+
+\section{终版系统现场实测与专项验证（口径 D1 与 D2）}
+
+\subsection{本房间 12 小时长时间静置测试（口径 D1）}
+我们先用实验室 14 段精标数据训练了本房间专用模型 \texttt{CSI\_presence\_room.pkl}（0.55\,MB），在同摆位留一文件交叉验证配合 75 窗表决下，无人和有人判对率均为 100.0\%（单窗口分别为 97.33\% 和 99.88\%）。
+
+随后在夜间空房间进行了 12 小时连续静置录制（共 72 段断点续采拼接，总计 2,160,851 帧、12.02 小时、2.10\,GB，无截断），并用 \texttt{soak\_audit.py} 做全量逐分钟审计（每秒处理 1,532 帧，单分钟「有人」窗口占比超过 20\% 判为异常，完整曲线见图~\ref{fig:test_soak_12h}，终版回放零误触发审计终端见图~\ref{fig:test_soak_term}）：
+\begin{itemize}
+\item \textbf{前 10.35 小时（第 0--621 分钟连续采集段）}：实现\textbf{零持续误报}，仅出现 9 处持续 1--3 分钟的短暂波动或门外人员短暂经过（累计 12 分钟，最高峰值 61.7\% 对应人员推门短暂查看）。
+\item \textbf{后 1.47 小时（第 633--720 分钟补采段）}：期间测试电脑断电重启并重新插拔了 USB，开发板接收信号强度从 $-43\,\text{dBm}$ 变为 $-46\,\text{dBm}$，导致固定基线的本房间模型发生整体偏移。正是这次真实踩坑，连同现场换位测试的漂移日志，直接促使团队完成了终版的自适应重构。
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\textwidth]{D06_图表_12小时静置逐分钟审计曲线.png}
+  \caption{12.02 小时空房间连续静置逐分钟审计曲线（前 10.35 小时零持续误报与重启电平偏移对照）}
+  \label{fig:test_soak_12h}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\textwidth]{C05_终端_v2_静置回放与idle_report零误触发审计.png}
+  \caption{终版系统回放静置片段并运行 \texttt{idle\_report.py} 自动审计的零误触发输出}
+  \label{fig:test_soak_term}
+\end{figure}
+
+\subsection{手捂遮挡防护专项验证}
+在 3 段手捂开发板天线再松开的实测回放中，加入 25 帧信号强度中位数监控（突变超过 8\,dB 冻结 3.5 秒）后，遮挡和松手瞬间的「无人」误判从 35 个窗口骤降至 1 个窗口。在仓库样本 \texttt{bug\_捂板松开.txt.gz}（407 窗口）的回归测试中，系统准确拦截了 8 次射频突变事件，将 197 个畸变窗口挡在表决队列之外，并同步在界面提示「信号受扰」（实机画面见图~\ref{fig:test_rssi_freeze}）。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\textwidth]{B07_界面_v2_手捂遮挡_信号受扰冻结保护.png}
+  \caption{手捂开发板天线引起信号强度突变时，终版上位机触发「信号受扰」冻结保护}
+  \label{fig:test_rssi_freeze}
+\end{figure}
+
+\subsection{终版自适应基线与迟滞双门限实测（口径 D2）}
+针对终版默认模式（逐帧 L2 归一化 + 位置无关三指标 + 10 秒清场 + 10 秒空场校准 + 3.5/1.575 迟滞双门限 + 35 窗表决），我们在仓库多场景压缩样本与实验室真机链路下进行了全面测试（实机终端日志见图~\ref{fig:test_v2_live_term}，交互界面全流程见图~\ref{fig:test_v2_gui_grid}）。
+
+\subsubsection{跨场景样本回放验证}
+表~\ref{tab:adaptive_samples} 给出了终版系统在各类典型样本上的回放结果（均以对应空房段标定 10 秒基线）。在无界面模式下全流程回放 40 秒静置样本（含清场、校准、实时推理与写日志），端到端吞吐达到每秒 415--567 帧，相当于 50\,Hz 实时采样需求的 8--11 倍。
+
+\begin{table}[htbp]
+\centering\small
+\caption{终版自适应双门限系统在多场景样本上的回放测试表现}
+\label{tab:adaptive_samples}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.6cm} >{\centering\arraybackslash}p{2.0cm} >{\centering\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{测试样本与时段} & \textbf{窗口数} & \textbf{判「有人」占比} & \textbf{测试结论} \\
+\midrule
+12 小时静置样本（12--40\,s 空房） & 179 & \textbf{0.0\%} & 经自动审计：0 次误触发 \\
+12 小时静置样本（0--8\,s 人离） & 36 & \textbf{100.0\%} & 准确捕捉人员离开时的动态扰动 \\
+隔墙无人样本（后 45\,s） & 321 & \textbf{0.0\%} & 隔墙空场静态漂移被完全抑制 \\
+隔墙有人样本（全段） & 408 & \textbf{100.0\%} & 单窗检出 99.0\%，表决后全段稳定检出 \\
+静止坐 / 静止站样本 & 408 / 407 & \textbf{100.0\% / 100.0\%} & 静态形状偏移有效检出静止人体 \\
+挥手 / 走动 / 蹲下 / 坐下样本 & 407--408 & \textbf{全部 100.0\%} & 四类常见肢体活动 100\% 检出 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{真机现场实测日志定量分析}
+在实验室实机 \texttt{COM16} 联调中（接收信号强度 $-44$ 至 $-49\,\text{dBm}$），我们录制并定量分析了两段完整交互日志（曲线见图~\ref{fig:test_field_d2}）：
+\begin{enumerate}
+\item \textbf{静坐保活验证（共 1,918 窗）}：空房静置期（905 窗）综合异常分中位数仅 $+0.24$（95\% 分位 $+1.23$），远低于触发门限 3.5。人员进入后经历了 3 段完全静坐，靠静态多径偏移将异常分维持在 $+1.66$ 至 $+3.27$ 之间。启用迟滞双门限（触发 3.5 / 保持 1.575）与有人期基线冻结后，进入房间全程 775/775 窗（\textbf{100.0\%}）以及全部 3 段静坐 194/194 窗（\textbf{100.0\%}）均稳定保持「有人」，未发生掉线。
+\item \textbf{四态切换闭环实测（共 1,644 窗）}：连续测试空房、静坐、室内走动和大幅活动四种工况，系统记录为「无人」398 窗、「有人--静止」344 窗、「有人--走动」384 窗、「有人--剧烈」518 窗，空场无误报，静动状态切换平稳。
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\textwidth]{C04_终端_v2_实机COM16自适应校准与实时推理输出.png}
+  \caption{终版系统在 \texttt{COM16} 实机链路下的终端校准与实时连续推理日志}
+  \label{fig:test_v2_live_term}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{B02_界面_v2_准备校准_10秒清场倒计时.png}
+    \caption{启动后 10 秒清场倒计时}
+    \label{fig:test_v2_gui_a}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{B03_界面_v2_空场校准中_进度条界面.png}
+    \caption{10 秒空场基线采集进度}
+    \label{fig:test_v2_gui_b}
+  \end{subfigure}
+
+  \vspace{0.55em}
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{B04_界面_v2_无人空场_零误报稳定状态.png}
+    \caption{无人空场（有人票 0\%，异常分 $+0.24$）}
+    \label{fig:test_v2_gui_c}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{B06_界面_v2_有人静坐_迟滞双门限保活状态.png}
+    \caption{有人静坐（迟滞双门限 100\% 保活）}
+    \label{fig:test_v2_gui_d}
+  \end{subfigure}
+  \caption{终版自适应系统实机启动校准与无人、静坐保活交互界面实录}
+  \label{fig:test_v2_gui_grid}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.94\textwidth]{D07_图表_终版现场实测_迟滞双门限静坐保活与四态切换.png}
+  \caption{终版真机现场连续实测：迟滞双门限静坐保活与四类工况稳定切换曲线}
+  \label{fig:test_field_d2}
+\end{figure}
+
+\subsection{运动强度三档识别测试}
+在自采动作数据集上按留一文件交叉验证评估 31 维运动强度模型：剔除「无人」类后，在「静止 / 走动 / 剧烈」三档识别任务上，文件级准确率达到 \textbf{91.7\%（11/12 段）}。真机联调中可随主存在判定同步刷新活动强度（走动工况实测画面见图~\ref{fig:test_intensity_gui}）。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.80\textwidth]{B05_界面_v2_有人走动_高异常分与运动强度.png}
+  \caption{终版实时联调中「有人--走动」工况下的主存在判定与运动强度并行显示界面}
+  \label{fig:test_intensity_gui}
+\end{figure}
+
+\section{方案全景对比与项目验收结论}
+
+\subsection{五代方案体积、速度与性能汇总}
+表~\ref{tab:all_models_summary} 汇总了本项目从课件基准、初版复现、轻量化探索到终版自适应方案的完整指标。
+
+\begin{table}[htbp]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\caption{全系列存在感知方案规模、效率与性能汇总}
+\label{tab:all_models_summary}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{2.3cm} >{\centering\arraybackslash}p{1.4cm} >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{演进阶段与方案} & \textbf{算法与特征} & \textbf{体积} & \textbf{吞吐速度} & \textbf{核心实测结果（注明口径）} \\
+\midrule
+课件基线模型 & 径向基 SVM，59 维 & 18.65\,MB & 端到端 209 帧/s & 口径 A：93.75\%，单窗误报 7.07\% \\
+初版主力模型 & 径向基 SVM，59 维 & 7.06\,MB & 端到端 1,015 帧/s & 口径 A：\textbf{97.54\%}，表决误报 \textbf{0.085\%} \\
+超轻量神经网络 & MLP 59-64-32 & \textbf{0.08\,MB} & \textbf{262 万样本/s} & 口径 C：\textbf{88.51\%}，F1 为 0.9200 \\
+本房间专用模型 & 梯度提升树，59 维 & 0.55\,MB & 14,656 样本/s & 口径 D1：留一 \textbf{100\%}，前 10.35\,h 零误报 \\
+\textbf{终版自适应系统} & 逐帧 L2 + 双门限 & \textbf{0\,MB} & 回放 415--567 帧/s & 口径 D2：静置/隔墙/动作全达标，现场静坐 100\% 保活 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{课程验收指标达成结论}
+对照课程任务书的全部书面指标，系统最终验收结果见表~\ref{tab:final_acceptance}。
+
+\begin{table}[htbp]
+\centering\small
+\caption{课程验收核心指标达成情况总表}
+\label{tab:final_acceptance}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{验收指标} & \textbf{标准要求} & \textbf{实测达成情况与依据} \\
+\midrule
+存在检测准确率 & $\ge 95\%$ & 大华随机口径 97.54\%（三场景 96.50\%--99.54\%）；本房间同位留一 100\%；终版自适应回放及现场静坐、活动稳定 100\% 检出 \\
+视距有效感知距离 & $\ge 2\,\text{m}$ & 小会议室 2\,m 数据集达 99.54\%；自采 1--3\,m 实测及 2--5\,m 现场联调稳定检出 \\
+静态误报控制 & 12 小时无误触发 & 大华表决误报 0.085\%；12 小时静置前 10.35 小时零持续误报；终版双门限静置回放达 0\% 误报 \\
+模型大小与计算量 & 综合评定 & 初版 SVM 缩小 62\%（7.06\,MB）；Hampel 提速 4.9 倍（1,015 帧/s）；轻量 MLP 仅 0.08\,MB；终版自适应零离线权重 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+总体而言，本系统各项指标均达到并超出课程验收要求：离线阶段在准确率、误报率、处理速度和模型体积上全面优于课件基线；真机阶段通过开机空场自适应、迟滞双门限和信号突变冻结，切实解决了跨摆位漂移、静坐漏检和近场遮挡误判等实际难题。
+
+\end{document}

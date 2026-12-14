@@ -54,7 +54,13 @@ def main():
     print('\n[2/3] CSI 数据流（%.0f 秒）' % args.seconds)
     import serial
     try:
-        ser = serial.Serial(port, 921600, timeout=1)
+        ser = serial.Serial()
+        ser.port = port
+        ser.baudrate = 921600
+        ser.timeout = 1
+        ser.dtr = False
+        ser.rts = False
+        ser.open()
     except Exception as e:
         print('  FAIL  打不开 %s：%s' % (port, e))
         print('  → 串口被占用：关掉串口助手 / 上一个 python 窗口 / 课件的实时界面')
